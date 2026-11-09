@@ -29,3 +29,13 @@ export async function sendTestEvent(businessId, { phone, name }) {
   const result = await backendFetch('/integrations/test-event', { method: 'POST', businessId, body: { phone, name } });
   return result.event;
 }
+
+// Where HeySasa reports back for apps that use the Messages API (sent, delivered, read, replied, opted out).
+// Returns { webhookUrl, secret }: the signing secret only when it was just made (first save, or rotateSecret).
+export function saveKeyWebhook(businessId, keyId, { url, rotateSecret = false }) {
+  return backendFetch(`/integrations/api-keys/${encodeURIComponent(keyId)}/webhook`, { method: 'PUT', businessId, body: { url, rotateSecret } });
+}
+
+export function testKeyWebhook(businessId, keyId) {
+  return backendFetch(`/integrations/api-keys/${encodeURIComponent(keyId)}/webhook-test`, { method: 'POST', businessId });
+}

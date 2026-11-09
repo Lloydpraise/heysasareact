@@ -5,7 +5,7 @@ import { useAuth } from '../../../context/useAuth';
 import { useAccount } from '../../../context/useAccount';
 import { accountDisplayName } from '../../../services/accountsService';
 import {
-  createApiKey, fetchWebsiteIntegration, resetEventTemplate, revokeApiKey, saveEventTemplate, sendTestEvent,
+  createApiKey, fetchWebsiteIntegration, resetEventTemplate, revokeApiKey, saveEventTemplate, saveKeyWebhook, sendTestEvent, testKeyWebhook,
 } from '../../../services/integrationsService';
 
 // Preferences -> Integrations -> Website: the API key a website uses, how to send events, the message for each
@@ -183,6 +183,65 @@ function TemplateEditor({ template, canManage, onSave, onReset }) {
   );
 }
 
+// Per key: where HeySasa reports back (apps that write their own messages, e.g. Lashtribe; MESSAGES_API.md).
+function KeyWebhook({ businessId, apiKey, canManage, deliveries, onSaved }) {
+  const [url, setUrl] = useState(apiKey.webhook_url || '');
+  const [secret, setSecret] = useState('');
+  const [state, setState] = useState({ busy: false, message: '', error: '' });
+  const recent = deliveries.filter((d) => d.api_key_id === apiKey.id).slice(0, 5);
+  const save = async (rotateSecret = false) => {
+    setState({ busy: true, message: '', error: '' });
+    try {
+      const result = await saveKeyWebhook(businessId, apiKey.id, { url: url.trim(), rotateSecret });
+      if (result.secret) setSecret(result.secret);
+      setState({ busy: false, message: result.webhookUrl ? 'Saved.' : 'Webhook removed.', error: '' });
+      onSaved();
+    } catch (e) { setState({ busy: false, message: '', error: e.message }); }
+  };
+  const ping = async () => {
+    setState({ busy: true, message: '', error: '' });
+    try { await testKeyWebhook(businessId, apiKey.id); setState({ busy: false, message: 'Test sent. Its result shows below in a few seconds.', error: '' }); setTimeout(onSaved, 4000); }
+    catch (e) { setState({ busy: false, message: '', error: e.message }); }
+  };
+  if (!canManage && !apiKey.webhook_url) return null;
+  return (
+    <div className="mt-3 rounded-xl bg-slate-50 p-3">
+      <p className="text-[12px] font-semibold text-slate-700">Webhook (optional): where HeySasa reports sent, delivered, read, replies and STOP back to your app</p>
+      <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+        <input value={url} onChange={(e) => setUrl(e.target.value)} disabled={!canManage} placeholder="https://your-app.example/heysasa-webhook"
+          className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" />
+        {canManage && (
+          <div className="flex gap-2">
+            <button type="button" disabled={state.busy} onClick={() => save(false)} className="rounded-full bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:bg-slate-300">Save</button>
+            {apiKey.webhook_url && <button type="button" disabled={state.busy} onClick={ping} className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200"><Send size={12} /> Send a test</button>}
+            {apiKey.webhook_url && <button type="button" disabled={state.busy} onClick={() => { if (window.confirm('Make a new signing secret? Your app must be updated with it, or it will refuse HeySasa\'s calls.')) save(true); }} className="rounded-full px-3 py-1.5 text-xs font-semibold text-slate-500 hover:bg-white">New secret</button>}
+          </div>
+        )}
+      </div>
+      {secret && (
+        <div className="mt-2 rounded-xl border border-[#28A745]/30 bg-white p-3">
+          <p className="text-[12px] font-semibold text-[#1f8d3d]">Signing secret. Copy it into your app now: it will not be shown again.</p>
+          <div className="mt-1 flex items-center gap-2"><code className="min-w-0 flex-1 break-all text-[12px]">{secret}</code><CopyButton text={secret} label="Copy" /></div>
+        </div>
+      )}
+      {state.message && <p className="mt-2 text-[12px] text-[#1f8d3d]">{state.message}</p>}
+      {state.error && <p className="mt-2 text-[12px] text-red-600">{state.error}</p>}
+      {recent.length > 0 && (
+        <ul className="mt-2 space-y-0.5 text-[12px] text-slate-500">
+          {recent.map((d) => (
+            <li key={d.id}>
+              {when(d.created_at)} · <code>{d.kind}</code> ·{' '}
+              <span className={d.status === 'delivered' ? 'text-[#1f8d3d]' : d.status === 'failed' ? 'text-red-600' : 'text-amber-700'}>
+                {d.status === 'pending' && d.attempts ? `retrying (${d.last_error || 'error'})` : d.status === 'failed' ? `failed: ${d.last_error || ''}` : d.status}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function WebsiteIntegration() {
   const { activeBusinessId: businessId } = useAuth();
   const { accounts, selectedAccountId } = useAccount();
@@ -293,7 +352,8 @@ export function WebsiteIntegration() {
         {data.keys.length > 0 && (
           <ul className="mt-4 divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white/80">
             {data.keys.map((key) => (
-              <li key={key.id} className="flex items-center justify-between gap-3 px-4 py-3">
+              <li key={key.id} className="px-4 py-3">
+                <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-sm font-semibold text-slate-800">{key.label}</div>
                   <div className="text-[12px] text-slate-500">
@@ -306,6 +366,8 @@ export function WebsiteIntegration() {
                     <Trash2 size={14} /> Revoke
                   </button>
                 )}
+                </div>
+                <KeyWebhook businessId={businessId} apiKey={key} canManage={canManage} deliveries={data.webhookDeliveries || []} onSaved={load} />
               </li>
             ))}
           </ul>
