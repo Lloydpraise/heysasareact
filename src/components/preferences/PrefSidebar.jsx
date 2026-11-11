@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 
 export function PrefSidebar({ sections = PREF_SECTIONS, activeSection, setActiveSection, onClose }) {
   return (
-    <aside className="w-full shrink-0 rounded-[1.5rem] border border-white/80 bg-white/70 p-3 shadow-lg shadow-[#28A745]/5 backdrop-blur-xl md:w-72">
+    <aside className="w-full shrink-0 rounded-[1.5rem] border border-white/80 bg-white/70 p-3 shadow-lg shadow-[#28A745]/5 backdrop-blur-xl md:min-h-0 md:w-72 md:self-stretch md:overflow-y-auto">
       <div className="mb-4 flex items-center justify-between gap-2 px-3 py-2">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#64748B]">Preferences</p>
         {onClose && (
