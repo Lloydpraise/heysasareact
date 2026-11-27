@@ -5,6 +5,56 @@ import { parseDateTimeLocalInTimeZone } from '../utils/businessTime';
 import { fetchWhatsAppSessions } from './businessService';
 import { findOrCreateContacts } from './contactImport';
 
+// ── Big lists ────────────────────────────────────────────────────────────────
+// Supabase returns at most 1,000 rows per request (silently), and an .in('id', [...]) filter with more than a few
+// hundred ids makes the request URL too long for the API gateway. Both broke campaigns at about 1,000 people
+// (heysasa-backend/loadtest/dashboard-load.js): a 1,500-person list showed and enrolled 1,000, and from ~900 people the
+// launch failed outright with "Request-URI Too Large". Reads are paged, id filters and writes are chunked.
+const PAGE_ROWS = 1000;
+const IN_CHUNK = 200;
+const WRITE_CHUNK = 500;
+
+const chunk = (items, size) => {
+  const out = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+};
+
+// makeQuery() must return a fresh, ordered query on every call.
+async function fetchAllRows(makeQuery) {
+  const rows = [];
+  for (let from = 0; ; from += PAGE_ROWS) {
+    const { data, error } = await makeQuery().range(from, from + PAGE_ROWS - 1);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < PAGE_ROWS) return rows;
+  }
+}
+
+// Runs makeQuery(idsChunk) for each chunk of ids and returns all rows.
+async function fetchByIds(ids, makeQuery) {
+  const rows = [];
+  for (const part of chunk(ids, IN_CHUNK)) {
+    const { data, error } = await makeQuery(part);
+    if (error) throw error;
+    rows.push(...(data || []));
+  }
+  return rows;
+}
+
+async function insertInChunks(table, rows) {
+  for (const part of chunk(rows, WRITE_CHUNK)) {
+    const { error } = await supabase.from(table).insert(part);
+    if (error) throw error;
+  }
+}
+
+const listMemberLeadIds = async (listIds) => [...new Set((await fetchAllRows(() => supabase
+  .from('list_members')
+  .select('lead_id')
+  .in('list_id', listIds)
+  .order('lead_id', { ascending: true }))).map((member) => member.lead_id).filter(Boolean))];
+
 // ============================================================
 // Module A — Automation Rules
 // ============================================================
@@ -118,21 +168,14 @@ export async function fetchListContacts(businessId, listId) {
   if (listError) throw listError;
   if (!list) return [];
 
-  const { data: memberships, error: membershipsError } = await supabase
-    .from('list_members')
-    .select('lead_id')
-    .eq('list_id', listId);
-  if (membershipsError) throw membershipsError;
-
-  const contactIds = [...new Set((memberships || []).map((member) => member.lead_id).filter(Boolean))];
+  const contactIds = await listMemberLeadIds([listId]);
   if (!contactIds.length) return [];
 
-  const { data: contacts, error: contactsError } = await supabase
+  const contacts = await fetchByIds(contactIds, (ids) => supabase
     .from('contacts')
     .select('id, name, phone, follow_up_opted_in, do_not_contact, presence_status')
     .eq('business_id', businessId)
-    .in('id', contactIds);
-  if (contactsError) throw contactsError;
+    .in('id', ids));
 
   const contactById = new Map((contacts || []).map((contact) => [contact.id, contact]));
   return contactIds.map((contactId) => contactById.get(contactId)).filter(Boolean);
@@ -149,21 +192,14 @@ export async function fetchManualListLeadIds(businessId) {
   const listIds = (lists || []).map((list) => list.id).filter(Boolean);
   if (!listIds.length) return new Set();
 
-  const { data: memberships, error: membershipsError } = await supabase
-    .from('list_members')
-    .select('lead_id')
-    .in('list_id', listIds);
-  if (membershipsError) throw membershipsError;
-
-  const memberIds = [...new Set((memberships || []).map((member) => member.lead_id).filter(Boolean))];
+  const memberIds = await listMemberLeadIds(listIds);
   if (!memberIds.length) return new Set();
 
-  const { data: conversations, error: conversationsError } = await supabase
+  const conversations = await fetchByIds(memberIds, (ids) => supabase
     .from('conversations')
     .select('contact_id')
     .eq('business_id', businessId)
-    .in('contact_id', memberIds);
-  if (conversationsError) throw conversationsError;
+    .in('contact_id', ids));
 
   const chatLeadIds = new Set((conversations || []).map((conversation) => conversation.contact_id).filter(Boolean));
   return new Set(memberIds.filter((leadId) => !chatLeadIds.has(leadId)));
@@ -183,10 +219,7 @@ export async function addExistingLeadsToManualList(businessId, name, leadIds) {
     .single();
   if (listError) throw listError;
 
-  const { error: membershipError } = await supabase
-    .from('list_members')
-    .insert(uniqueLeadIds.map((leadId) => ({ list_id: list.id, lead_id: leadId })));
-  if (membershipError) throw membershipError;
+  await insertInChunks('list_members', uniqueLeadIds.map((leadId) => ({ list_id: list.id, lead_id: leadId })));
 
   return list;
 }
@@ -227,12 +260,7 @@ export async function createManualListWithContacts(businessId, name, contacts) {
     lead_id: contact.id,
   }));
 
-  if (memberships.length) {
-    const { error: membershipError } = await supabase
-      .from('list_members')
-      .insert(memberships);
-    if (membershipError) throw membershipError;
-  }
+  if (memberships.length) await insertInChunks('list_members', memberships);
   return list;
 }
 // ============================================================
@@ -624,14 +652,7 @@ export async function launchCampaign(
   const targetListIds = Array.from(new Set([primaryListId, ...(listIds || [])].filter(Boolean)));
 
   if (targetListIds.length) {
-    const { data: members, error: membersError } = await supabase
-      .from('list_members')
-      .select('lead_id')
-      .in('list_id', targetListIds);
-
-    if (membersError) throw membersError;
-
-    const leadIds = [...new Set((members || []).map((member) => member.lead_id).filter(Boolean))];
+    const leadIds = await listMemberLeadIds(targetListIds);
 
     await syncCampaignEnrollments(campaign.id, businessId, leadIds, firstSendAtIso);
   }
@@ -731,13 +752,7 @@ export async function updateCampaign(
     return { id: campaignId };
   }
 
-  const { data: members, error: membersError } = await supabase
-    .from('list_members')
-    .select('lead_id')
-    .in('list_id', targetListIds);
-  if (membersError) throw membersError;
-
-  const leadIds = [...new Set((members || []).map((member) => member.lead_id).filter(Boolean))];
+  const leadIds = await listMemberLeadIds(targetListIds);
   const firstSendAt = firstMessageSendAt
     ? parseDateTimeLocalInTimeZone(firstMessageSendAt, timezone || 'Africa/Nairobi')
     : new Date();
@@ -780,13 +795,12 @@ async function syncCampaignEnrollments(campaignId, businessId, leadIds, firstSen
   let validLeadIds = candidateLeadIds;
 
   if (candidateLeadIds.length) {
-    const { data: contacts, error: contactsError } = await supabase
+    const contacts = await fetchByIds(candidateLeadIds, (ids) => supabase
       .from('contacts')
       .select('id')
       .eq('business_id', businessId)
-      .in('id', candidateLeadIds);
-    if (contactsError) throw contactsError;
-    validLeadIds = (contacts || []).map((contact) => String(contact.id));
+      .in('id', ids));
+    validLeadIds = contacts.map((contact) => String(contact.id));
   }
 
   const { data: activeCampaigns, error: campaignsError } = await supabase
@@ -800,33 +814,34 @@ async function syncCampaignEnrollments(campaignId, businessId, leadIds, firstSen
   const otherCampaignIds = (activeCampaigns || []).map((campaign) => campaign.id);
   let occupiedLeadIds = new Set();
   if (otherCampaignIds.length) {
-    const { data: occupied, error: occupiedError } = await supabase
+    // Only the leads of this list are looked up (another campaign can hold far more than 1,000 people).
+    const occupied = await fetchByIds(validLeadIds, (ids) => supabase
       .from('campaign_enrollments')
       .select('lead_id')
       .in('campaign_id', otherCampaignIds)
-      .in('status', ['pending', 'active']);
-    if (occupiedError) throw occupiedError;
-    occupiedLeadIds = new Set((occupied || []).map((row) => String(row.lead_id)));
+      .in('lead_id', ids)
+      .in('status', ['pending', 'active']));
+    occupiedLeadIds = new Set(occupied.map((row) => String(row.lead_id)));
   }
 
   const eligibleLeadIds = validLeadIds.filter((leadId) => !occupiedLeadIds.has(leadId));
-  const { data: existing, error: existingError } = await supabase
+  const existing = await fetchAllRows(() => supabase
     .from('campaign_enrollments')
     .select('lead_id, status')
-    .eq('campaign_id', campaignId);
-  if (existingError) throw existingError;
+    .eq('campaign_id', campaignId)
+    .order('lead_id', { ascending: true }));
 
   const activeOrPendingExisting = (existing || []).filter((row) => ['pending', 'active'].includes(row.status));
   const eligibleSet = new Set(eligibleLeadIds);
   const toRemove = activeOrPendingExisting
     .map((row) => row.lead_id)
     .filter((leadId) => !eligibleSet.has(leadId));
-  if (toRemove.length) {
+  for (const part of chunk(toRemove, IN_CHUNK)) {
     const { error: removeError } = await supabase
       .from('campaign_enrollments')
       .delete()
       .eq('campaign_id', campaignId)
-      .in('lead_id', toRemove)
+      .in('lead_id', part)
       .in('status', ['pending', 'active']);
     if (removeError) throw removeError;
   }
@@ -841,12 +856,7 @@ async function syncCampaignEnrollments(campaignId, businessId, leadIds, firstSen
       current_step: 0,
       next_send_at: firstSendAtIso,
     }));
-  if (newEnrollmentRows.length) {
-    const { error: enrollmentError } = await supabase
-      .from('campaign_enrollments')
-      .insert(newEnrollmentRows);
-    if (enrollmentError) throw enrollmentError;
-  }
+  if (newEnrollmentRows.length) await insertInChunks('campaign_enrollments', newEnrollmentRows);
 }
 
 export async function pauseCampaign(campaignId, currentlyActive) {
