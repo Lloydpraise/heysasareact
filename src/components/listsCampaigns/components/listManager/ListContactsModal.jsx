@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { CheckCircle2, LoaderCircle, X } from 'lucide-react';
 import { fetchListContacts } from '../../../../services/listsCampaignsService';
 import { getLeadDisplayName, isLikelyWhatsAppIdentifier, isValidPhoneNumber } from '../../../../utils/leadHelpers';
+import { friendlyError } from '../../../../lib/friendlyError';
 
 export default function ListContactsModal({ open, list, businessId, onClose }) {
   const [contacts, setContacts] = useState([]);
@@ -18,7 +19,7 @@ export default function ListContactsModal({ open, list, businessId, onClose }) {
         if (!cancelled) setContacts(nextContacts);
       })
       .catch((fetchError) => {
-        if (!cancelled) setError(fetchError.message || 'Could not load this list.');
+        if (!cancelled) setError(friendlyError(fetchError, 'Could not load this list.'));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

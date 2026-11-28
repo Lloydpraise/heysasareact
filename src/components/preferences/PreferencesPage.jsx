@@ -20,6 +20,7 @@ import { useBackClose } from '../../hooks/useBackClose';
 import { mockBusiness } from '../../services/mockPreferences';
 import NotificationStrip from '../shared/NotificationStrip';
 import { useAccount } from '../../context/useAccount';
+import { friendlyError } from '../../lib/friendlyError';
 
 // Desktop: sidebar + section, as before.
 // Phone: a list of sections; tapping one opens it as its own screen that slides
@@ -59,7 +60,7 @@ export default function PreferencesPage({ initialSection = 'followup', startInSe
       showToast('Preferences saved successfully.');
       navigator.vibrate?.(10);
     } catch (error) {
-      showToast(error.message || 'Could not save preferences.', 'error');
+      showToast(friendlyError(error, 'Could not save preferences.'), 'error');
     }
   };
 
@@ -91,7 +92,7 @@ export default function PreferencesPage({ initialSection = 'followup', startInSe
 
   const body = (
     <>
-      {loadError && <p className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">Could not load preferences: {loadError.message}</p>}
+      {loadError && <p className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{friendlyError(loadError, 'Could not load preferences.')}</p>}
       {!business?.name && (
         <NotificationStrip>Please configure your preferences below to ensure HeySasa works on your business as you want it!</NotificationStrip>
       )}

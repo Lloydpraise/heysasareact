@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { X, ArrowRight, CheckCircle2, Loader2 } from 'lucide-react';
 import { normalizeKenyanPhone } from '../../utils/phone';
 import { submitWaitlistSignup } from '../../services/waitlistService';
+import { friendlyError } from '../../lib/friendlyError';
 
 const INDUSTRIES = [
   { value: '', label: 'Select your industry' },
@@ -110,7 +111,7 @@ export default function WaitlistModal({ open, onClose }) {
 
       setResult(outcome);
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
     } finally {
       setSubmitting(false);
     }

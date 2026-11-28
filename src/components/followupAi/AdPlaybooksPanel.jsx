@@ -5,6 +5,7 @@ import { DATA_ISSUE_TEXT, PLAYBOOK_STATUS, effectiveAd, fetchPlaybooks } from '.
 import AnCard from '../analytics/shared/AnCard';
 import AdEditorDrawer from './AdEditorDrawer';
 import PlaybookReview from './PlaybookReview';
+import { friendlyError } from '../../lib/friendlyError';
 
 // One card per ad: what the Follow-up AI wrote for it, waiting for the owner's approval.
 // (Until the Home section exists, this is where approvals live.)
@@ -19,7 +20,7 @@ export default function AdPlaybooksPanel({ businessId, onChanged }) {
     try {
       setPlaybooks(await fetchPlaybooks(businessId));
     } catch (e) {
-      setError(e.message || 'Could not load ad playbooks.');
+      setError(friendlyError(e, 'Could not load ad playbooks.'));
       setPlaybooks((current) => current || []);
     }
   }, [businessId]);

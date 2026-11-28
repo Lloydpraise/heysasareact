@@ -3,6 +3,7 @@ import { ImagePlus, LoaderCircle } from 'lucide-react';
 import { GlassCard } from '../shared/ui';
 import { useAuth } from '../../../context/useAuth';
 import { uploadBusinessLogo } from '../../../services/businessService';
+import { friendlyError } from '../../../lib/friendlyError';
 
 export function BusinessSection({ business, updateBusiness }) {
   const { activeBusinessId } = useAuth();
@@ -25,7 +26,7 @@ export function BusinessSection({ business, updateBusiness }) {
         detail: { businessId: activeBusinessId, logoUrl },
       }));
     } catch (error) {
-      setLogoError(error.message || 'Could not upload the business logo.');
+      setLogoError(friendlyError(error, 'Could not upload the business logo.'));
     } finally {
       setLogoUploading(false);
     }

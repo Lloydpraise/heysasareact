@@ -6,6 +6,7 @@ import AssistantButton from '../assistant/AssistantButton';
 import { useAssistant } from '../../context/useAssistant';
 import { createFlow, deleteFlow, saveFlow } from '../../services/chatAiConfigService';
 import { Badge, Field, ListRow, Switch, dangerButton, ghostButton, inputClass, primaryButton } from './ConfigShared';
+import { friendlyError } from '../../lib/friendlyError';
 
 const NEW = 'new';
 const EMPTY = { name: '', enabled: true, priority: 100, goal: '', instructions: '', skill_keys: [], trigger: { ad_ids: [], list_ids: [] } };
@@ -62,7 +63,7 @@ function FlowEditor({ businessId, flow, skills, targets, prefill, isFirst, onCha
     try {
       await action();
     } catch (error) {
-      showToast(error.message || 'Something went wrong.', 'error');
+      showToast(friendlyError(error, 'Something went wrong.'), 'error');
     } finally {
       setBusy(false);
     }

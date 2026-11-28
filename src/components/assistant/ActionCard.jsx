@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle, Ban, Check, Clock, Info, Loader2, Lock, RotateCcw, Undo2, X, XCircle, Zap } from 'lucide-react';
 import { approveAction, rejectAction, undoAction } from '../../services/assistantService';
+import { friendlyError } from '../../lib/friendlyError';
 
 // A small rounded label. Every state of a change (waiting, done, declined...) is one of these, so cards read at a glance.
 export function Pill({ tone = 'slate', icon: Icon, children, className = '' }) {
@@ -72,7 +73,7 @@ export default function ActionCard({ businessId, action, onChange, onDecided }) 
       onChange(next);
       onDecided?.(next, kind);
     } catch (e) {
-      setError(e.message || 'That did not work. Please try again.');
+      setError(friendlyError(e, 'That did not work. Please try again.'));
       if (/expired/i.test(e.message || '')) onChange({ ...action, status: 'expired' });
     } finally { setBusy(''); }
   };

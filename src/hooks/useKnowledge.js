@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createKnowledge, deleteKnowledge, knowledgeFileUrl, listKnowledge, retryKnowledge, updateKnowledge } from '../services/knowledgeService';
+import { friendlyError } from '../lib/friendlyError';
+import { useReloadOnReconnect } from './useRefreshOnFocus';
 
 const POLL_MS = 4000;
 
@@ -16,7 +18,7 @@ export function useKnowledge(businessId) {
       const list = await listKnowledge(businessId);
       if (alive.current) { setSources(list); setError(''); }
     } catch (e) {
-      if (alive.current) setError(e.message);
+      if (alive.current) setError(friendlyError(e));
     } finally {
       if (alive.current) setLoading(false);
     }
@@ -27,7 +29,7 @@ export function useKnowledge(businessId) {
     if (businessId) {
       listKnowledge(businessId)
         .then((list) => { if (alive.current) { setSources(list); setError(''); } })
-        .catch((e) => { if (alive.current) setError(e.message); })
+        .catch((e) => { if (alive.current) setError(friendlyError(e)); })
         .finally(() => { if (alive.current) setLoading(false); });
     }
     return () => { alive.current = false; };
@@ -49,6 +51,8 @@ export function useKnowledge(businessId) {
   const retry = useCallback(async (id) => { await retryKnowledge(businessId, id); await reload(); }, [businessId, reload]);
   const remove = useCallback(async (id) => { await deleteKnowledge(businessId, id); setSources((list) => list.filter((s) => s.id !== id)); }, [businessId]);
   const openFile = useCallback((id) => knowledgeFileUrl(businessId, id), [businessId]);
+
+  useReloadOnReconnect(reload);
 
   return { sources, loading, error, add, update, retry, remove, openFile, reload };
 }

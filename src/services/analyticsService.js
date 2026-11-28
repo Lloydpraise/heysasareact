@@ -359,7 +359,8 @@ async function getFollowupStepPerformance(businessId) {
 
   const counts = {};
   for (const row of data) {
-    const step = row.follow_up_number;
+    const step = Number(row.follow_up_number);
+    if (!Number.isFinite(step) || step < 1) continue;   // rows with no step number would show as "Step null"
     counts[step] = counts[step] || { step, name: labelize(row.touchpoint_type) || `Step ${step}`, replies: 0, conversions: 0, queued: 0 };
     counts[step].queued++;
   }

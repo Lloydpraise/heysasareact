@@ -14,6 +14,7 @@ import { formatDateTimeLocalInTimeZone } from '../../../../utils/businessTime';
 import { useAccount } from '../../../../context/useAccount';
 import { pickSendingSession } from '../../../../services/accountsService';
 import SendingFrom from '../../../accounts/SendingFrom';
+import { friendlyError } from '../../../../lib/friendlyError';
 
 function Toggle({ checked, onChange, label }) {
   return (
@@ -123,7 +124,7 @@ export default function AutoCampaignModal({ open, auto, businessId, onClose, onC
       onChanged?.();
       onClose?.();
     } catch (err) {
-      setError(err.message || 'Something went wrong.');
+      setError(friendlyError(err, 'Something went wrong.'));
     } finally {
       setBusy('');
     }

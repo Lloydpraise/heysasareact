@@ -37,6 +37,7 @@ import ApprovalDrawer from './drawers/ApprovalDrawer';
 import AddToCampaignModal from './modals/AddToCampaignModal';
 import MobileLeadsList from './mobile/MobileLeadsList';
 import MobileLeadDetail from './mobile/MobileLeadDetail';
+import { friendlyError } from '../../lib/friendlyError';
 
 // Which drawer (if any) is open. Only one at a time — matches the old
 // closeAllDrawers-before-open behavior from leads.js.
@@ -198,7 +199,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
         showToast(`${syncedCount} new chat${syncedCount === 1 ? '' : 's'} synced.`);
       }
     } catch (chatError) {
-      showToast(chatError.message || 'Could not load WhatsApp chats.', 'error');
+      showToast(friendlyError(chatError, 'Could not load WhatsApp chats.'), 'error');
     } finally {
       setGettingChats(false);
     }
@@ -220,7 +221,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       showToast('Lead saved successfully.');
       return true;
     } catch (error) {
-      showToast(error.message || 'Could not save lead to Supabase.', 'error');
+      showToast(friendlyError(error, 'Could not save this lead.'), 'error');
       return false;
     }
   };
@@ -235,7 +236,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       showToast(`${createdLeads.length} lead${createdLeads.length === 1 ? '' : 's'} saved successfully.`);
       return true;
     } catch (error) {
-      showToast(error.message || 'Could not import leads to Supabase.', 'error');
+      showToast(friendlyError(error, 'Could not import these leads.'), 'error');
       return false;
     }
   };
@@ -257,7 +258,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       if (activeLeadId === leadId) closeLeadDetail();
       showToast('Lead deleted.');
     } catch (deleteError) {
-      showToast(deleteError.message || 'Could not delete lead.', 'error');
+      showToast(friendlyError(deleteError, 'Could not delete lead.'), 'error');
     }
   };
 
@@ -267,7 +268,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       setEditingLead(null);
       showToast('Lead updated successfully.');
     } catch (saveError) {
-      showToast(saveError.message || 'Could not update lead.', 'error');
+      showToast(friendlyError(saveError, 'Could not update lead.'), 'error');
     }
   };
 
@@ -278,7 +279,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       if (activeLeadId === lead.id) closeLeadDetail();
       showToast(`${getLeadDisplayName(lead.name, lead.phone, lead)} marked as personal.`);
     } catch (updateError) {
-      showToast(updateError.message || 'Could not mark lead as personal.', 'error');
+      showToast(friendlyError(updateError, 'Could not mark lead as personal.'), 'error');
     }
   };
 
@@ -298,7 +299,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
         ids.forEach((id) => delete next[id]);
         return next;
       });
-      showToast(analysisError.message || 'Could not analyse lead.', 'error');
+      showToast(friendlyError(analysisError, 'Could not analyse lead.'), 'error');
     }
   };
 
@@ -340,7 +341,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       setSelectedIds(new Set());
       showToast('Selected leads deleted.');
     } catch (deleteError) {
-      showToast(deleteError.message || 'Could not delete selected leads.', 'error');
+      showToast(friendlyError(deleteError, 'Could not delete selected leads.'), 'error');
     }
   };
 
@@ -373,7 +374,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       downloadLeadsCsv(rows);
       showToast(`${rows.length} lead${rows.length === 1 ? '' : 's'} exported.`);
     } catch (exportError) {
-      showToast(exportError.message || 'Could not export leads.', 'error');
+      showToast(friendlyError(exportError, 'Could not export leads.'), 'error');
     } finally {
       setIsExportingLeads(false);
     }
@@ -388,7 +389,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       setSelectedIds(new Set());
       showToast(`${count} lead${count === 1 ? '' : 's'} marked as personal.`);
     } catch (error) {
-      showToast(error.message || 'Could not mark the selected leads as personal.', 'error');
+      showToast(friendlyError(error, 'Could not mark the selected leads as personal.'), 'error');
     }
   };
 
@@ -412,7 +413,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       setSelectedIds(new Set());
       showToast(`Marked ${selectedIds.size} chat${selectedIds.size === 1 ? '' : 's'} as business.`);
     } catch (error) {
-      showToast(error.message || 'Could not mark selected chats as business.', 'error');
+      showToast(friendlyError(error, 'Could not mark selected chats as business.'), 'error');
     }
   };
 
@@ -472,7 +473,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       bumpWorkspace();
       showToast('Lead removed from the follow-up.');
     } catch (error) {
-      showToast(error.message || 'Could not remove lead from the follow-up.', 'error');
+      showToast(friendlyError(error, 'Could not remove lead from the follow-up.'), 'error');
     }
   };
 
@@ -485,7 +486,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       setChatDraft(text);
       setOpenDrawer(DRAWER.CHAT);
     } catch (draftError) {
-      showToast(draftError.message || 'HeySasa could not write this message right now.', 'error');
+      showToast(friendlyError(draftError, 'HeySasa could not write this message right now.'), 'error');
     } finally {
       setHeySasaState('idle');
     }
@@ -496,7 +497,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       await setTaskStatus(task.id, 'done');
       bumpWorkspace();
     } catch (taskError) {
-      showToast(taskError.message || 'Could not update the task.', 'error');
+      showToast(friendlyError(taskError, 'Could not update the task.'), 'error');
     }
   };
 
@@ -506,7 +507,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       bumpWorkspace();
       showToast(status === 'no_show' ? 'Marked as a no-show. The follow-up message is on its way.' : status === 'attended' ? 'Marked as attended.' : 'Meeting cancelled.');
     } catch (meetingError) {
-      showToast(meetingError.message || 'Could not update the meeting.', 'error');
+      showToast(friendlyError(meetingError, 'Could not update the meeting.'), 'error');
     }
   };
 
@@ -850,8 +851,9 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
 
         <div className="px-0 pb-3 md:px-2 md:pb-4">
           {error && (
-            <div className="mx-1.5 mt-2 rounded-lg bg-red-50 px-3 py-2 text-[11.5px] font-medium text-red-600">
-              {error}
+            <div className="mx-1.5 mt-2 flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-[11.5px] font-medium text-red-600">
+              <span className="min-w-0 flex-1">{error}</span>
+              <button type="button" onClick={() => refetch()} className="shrink-0 rounded-md bg-white px-2 py-1 font-semibold text-red-700 shadow-sm hover:bg-red-100">Try again</button>
             </div>
           )}
           {loading && leads.length === 0 && !error && <LeadListSkeleton />}

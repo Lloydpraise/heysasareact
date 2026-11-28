@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/useAuth';
 import { getBusinessDisplayName } from '../utils/businessHelpers';
+import { friendlyError } from '../lib/friendlyError';
 
 // Loads the signed-in user's businesses and tracks the active one. Mirrors the
 // logic the desktop AppShell keeps inline (including live logo updates from
@@ -20,7 +21,7 @@ export function useBusinessList() {
         setError('');
       })
       .catch((loadError) => {
-        if (mounted) setError(loadError.message || 'Could not load businesses.');
+        if (mounted) setError(friendlyError(loadError, 'Could not load businesses.'));
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -44,7 +45,7 @@ export function useBusinessList() {
   const activeBusiness = activeIndex >= 0 ? businesses[activeIndex] : null;
   const displayName = activeBusiness
     ? getBusinessDisplayName(activeBusiness, activeIndex)
-    : user?.user_metadata?.business_name || 'Business name - 1';
+    : user?.user_metadata?.business_name || 'Your business';
 
   return { businesses, loading, error, activeBusiness, displayName, activeBusinessId };
 }

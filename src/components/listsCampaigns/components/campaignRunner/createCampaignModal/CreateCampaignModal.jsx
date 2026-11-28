@@ -16,6 +16,7 @@ import { useAccount } from '../../../../../context/useAccount';
 import { pickSendingSession } from '../../../../../services/accountsService';
 import SendingFrom from '../../../../accounts/SendingFrom';
 import { formatDateTimeLocalInTimeZone, parseDateTimeLocalInTimeZone } from '../../../../../utils/businessTime';
+import { friendlyError } from '../../../../../lib/friendlyError';
 
 const STEPS = ['Select lists', 'Build campaign'];
 
@@ -255,7 +256,7 @@ export default function CreateCampaignModal({ open, campaign, preset = null, onC
       onLaunched?.();
       handleClose();
     } catch (err) {
-      setError(err.message || 'Could not launch campaign.');
+      setError(friendlyError(err, 'Could not launch campaign.'));
     } finally {
       setLaunching(false);
     }

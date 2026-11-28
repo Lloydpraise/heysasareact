@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, LockKeyhole } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
+import { friendlyError } from '../../lib/friendlyError';
 
 // Opened from the "set a new password" email. The link signs the person in for this one step, so a new password can
 // be saved straight away.
@@ -20,7 +21,7 @@ export default function ResetPasswordPage() {
     setSaving(true);
     const { error: updateError } = await updatePassword(password);
     setSaving(false);
-    if (updateError) setError(updateError.message);
+    if (updateError) setError(friendlyError(updateError));
     else setDone(true);
   };
 

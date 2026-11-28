@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchWhatsAppSessions, markWhatsAppHistoryLoaded } from '../services/businessService';
 import leadsService from '../services/leadsService';
+import { friendlyError } from '../lib/friendlyError';
 
 export function useWhatsAppHistory(onLoaded) {
   const [loading, setLoading] = useState(false);
@@ -28,7 +29,7 @@ export function useWhatsAppHistory(onLoaded) {
       onLoadedRef.current?.();
     } catch (loadError) {
       setLoading(false);
-      setError(loadError.message || 'Could not load WhatsApp history.');
+      setError(friendlyError(loadError, 'Could not load WhatsApp history.'));
     }
   }, [loading]);
 

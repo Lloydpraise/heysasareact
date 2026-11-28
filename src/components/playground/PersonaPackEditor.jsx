@@ -3,6 +3,7 @@ import { X, Plus, Save } from 'lucide-react';
 import KnowledgeTab from './KnowledgeTab';
 import HandoffTab from './HandoffTab';
 import { useHandoffConfig } from '../../hooks/useHandoffConfig';
+import { friendlyError } from '../../lib/friendlyError';
 
 const SENTIMENT_KEYS = ['positive', 'neutral', 'hesitant', 'price_resistant', 'time_poor', 'trust_deficit', 'negative', 'aggressive'];
 
@@ -205,7 +206,7 @@ export function PersonaPackEditor({ businessId, personaPack, showToast, menu = n
     const keys = activeTab === 'handoff_closing' ? ['closing_triggers', 'human_handoff_triggers'] : [activeTab];
     if (activeTab === 'handoff_closing' && handoff.dirty) {
       // The people and cases are saved by the backend, beside the pack. If they are not valid nothing else is saved either.
-      try { await handoff.save(); } catch (error) { showToast(error.message || 'Could not save who gets told.', 'error'); return; }
+      try { await handoff.save(); } catch (error) { showToast(friendlyError(error, 'Could not save who gets told.'), 'error'); return; }
     }
     const packDirty = activeTab !== 'handoff_closing' || dirtyTabs.has('handoff_pack');
     const ok = packDirty ? await saveSection(keys) : true;

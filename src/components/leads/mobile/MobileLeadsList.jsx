@@ -248,7 +248,12 @@ export default function MobileLeadsList({
           </div>
         )}
 
-        {error && <div className="mb-3 rounded-2xl bg-red-50 px-4 py-3 text-[13px] font-medium text-red-600">{error}</div>}
+        {error && (
+          <div className="mb-3 flex items-start gap-3 rounded-2xl bg-red-50 px-4 py-3 text-[13px] font-medium text-red-600">
+            <span className="min-w-0 flex-1">{error}</span>
+            {onRefresh && <button type="button" onClick={() => onRefresh()} className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[12px] font-semibold text-red-700 shadow-sm">Try again</button>}
+          </div>
+        )}
 
         {loading && leads.length === 0 && (
           <div className="flex flex-col gap-2.5" aria-hidden="true">

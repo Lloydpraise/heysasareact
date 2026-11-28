@@ -5,6 +5,7 @@ import { applySwitches, getSetupDefaults } from '../../services/setupService';
 import { goToTab, openPreferences } from './homeCopy';
 import HelpGuide from './guides/HelpGuide';
 import AudiencePicker from './AudiencePicker';
+import { friendlyError } from '../../lib/friendlyError';
 
 const primary = 'rounded-full bg-[#28A745] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1f8d3d] disabled:opacity-50';
 const quiet = 'rounded-full px-3 py-2 text-sm font-medium text-slate-500 hover:text-slate-700';
@@ -28,7 +29,7 @@ export default function AutoChatCard({ businessId, flat = false }) {
       setChat(d.chat); setWallet(d.wallet?.has_balance !== false);
       setAudience(d.chat.audience?.length ? d.chat.audience : ['all']); setCap(d.chat.daily_cap || 30);
       setError('');
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(friendlyError(e)); }
   }, [businessId]);
 
   // Load once, then keep looking every 10 seconds while the brand voice is still learning (auto chat unlocks when it is ready).
@@ -49,7 +50,7 @@ export default function AutoChatCard({ businessId, flat = false }) {
       else if (w.includes('chat_setup_incomplete')) setNote('Auto chat is on, but its starting skills did not finish loading. Please switch it off and on again.');
       else if (doneText) setNote(doneText);
       await load();
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(friendlyError(e)); }
     finally { setBusy(false); }
   };
 

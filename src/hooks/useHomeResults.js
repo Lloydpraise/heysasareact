@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { fetchHomeResults } from '../services/homeResultsService';
 import { computeOverview } from '../utils/overviewMetrics';
 import { resolvePeriod } from '../utils/analyticsPeriods';
+import { friendlyError } from '../lib/friendlyError';
 
 // The money numbers at the top of Home. It uses the Analytics Overview maths on purpose, so a number on Home is the
 // same number the owner sees in Analytics. Switching the period never re-queries.
@@ -30,7 +31,7 @@ export function useHomeResults(businessId) {
       })
       .catch((e) => {
         // A failed refresh keeps showing the last good numbers; it only shows an error if there is nothing to show.
-        if (!cancelled) setLoaded((current) => (current.businessId === businessId && current.data ? current : { businessId, data: null, error: e.message || 'Could not load your results.' }));
+        if (!cancelled) setLoaded((current) => (current.businessId === businessId && current.data ? current : { businessId, data: null, error: friendlyError(e, 'Could not load your results.') }));
       });
     return () => { cancelled = true; };
   }, [businessId]);

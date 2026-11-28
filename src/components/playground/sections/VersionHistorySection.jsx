@@ -1,16 +1,20 @@
 import { useEffect, useState } from 'react';
 import { RotateCcw, CheckCircle2 } from 'lucide-react';
 import { fetchPersonaPackHistory, rollbackPersonaPack } from '../../../services/personaPackService';
+import { friendlyError } from '../../../lib/friendlyError';
 
 export function VersionHistorySection({ businessId, onRolledBack }) {
   const [versions, setVersions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [rollingBack, setRollingBack] = useState(null);
 
   const load = () => {
     setLoading(true);
+    setError('');
     fetchPersonaPackHistory(businessId)
-      .then(setVersions)
+      .then((list) => setVersions(Array.isArray(list) ? list : []))
+      .catch((e) => setError(friendlyError(e, 'Could not load the version history.')))
       .finally(() => setLoading(false));
   };
 
@@ -25,12 +29,22 @@ export function VersionHistorySection({ businessId, onRolledBack }) {
       await rollbackPersonaPack(businessId, version);
       load();
       onRolledBack?.();
+    } catch (e) {
+      setError(friendlyError(e, 'Could not restore that version.'));
     } finally {
       setRollingBack(null);
     }
   };
 
   if (loading) return <p className="text-sm text-[#94A3B8]">Loading version history…</p>;
+  if (error && !versions.length) {
+    return (
+      <div className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">
+        {error}
+        <button type="button" onClick={load} className="ml-2 font-semibold underline">Try again</button>
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-[1.25rem] border border-white/80 bg-white/70 shadow-lg shadow-[#28A745]/5 backdrop-blur-xl">

@@ -4,6 +4,7 @@ import { MERGE_FIELDS, SEQUENCE_TYPE, EDUCATIONAL_FREQUENCY, BROADCAST_GAP_OPTIO
 import { formatDateTimeLocalInTimeZone, getTimeZoneHour, getTimeZoneWeekday, parseDateTimeLocalInTimeZone } from '../../../../../utils/businessTime';
 import { uploadCampaignImage } from '../../../../../services/campaignMediaService';
 import AssistantButton from '../../../../assistant/AssistantButton';
+import { friendlyError } from '../../../../../lib/friendlyError';
 
 function emptyStep() {
   return { content: '', gapHours: BROADCAST_GAP_OPTIONS[2].value }; // defaults to 1 day
@@ -98,7 +99,7 @@ export default function MessageSequenceBuilder({
     } catch (error) {
       setUploadErrors((current) => ({
         ...current,
-        [index]: error.message || 'Could not upload the image.',
+        [index]: friendlyError(error, 'Could not upload the image.'),
       }));
     } finally {
       setUploadingIndex(null);

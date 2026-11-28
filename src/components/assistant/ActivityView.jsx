@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bot, BookMarked, Check, Loader2, Lock, Megaphone, MessageSquareText, Package, RotateCcw, Search, SlidersHorizontal, Sparkles, Users, ListChecks, X } from 'lucide-react';
 import { fetchActionPrefs, fetchActivity, setActionPref, undoAction } from '../../services/assistantService';
+import { friendlyError } from '../../lib/friendlyError';
 
 // What Ask HeySasa has done over time: end results only, not the steps. Separate from the chat history.
 const AREAS = [
@@ -38,7 +39,7 @@ function ActivityList({ businessId }) {
     fetchActivity(businessId, { area }).then((data) => {
       if (cancelled) return;
       setRows(data.activity); setNext(data.activity.length >= 30 ? data.next_before : null); setError('');
-    }).catch((e) => { if (!cancelled) setError(e.message); });
+    }).catch((e) => { if (!cancelled) setError(friendlyError(e)); });
     return () => { cancelled = true; };
   }, [businessId, area]);
 
@@ -50,7 +51,7 @@ function ActivityList({ businessId }) {
       const data = await fetchActivity(businessId, { area, before: next });
       setRows((prev) => [...(prev ?? []), ...data.activity]);
       setNext(data.activity.length >= 30 ? data.next_before : null);
-    } catch (e) { setError(e.message); } finally { setLoadingMore(false); }
+    } catch (e) { setError(friendlyError(e)); } finally { setLoadingMore(false); }
   };
 
   const undo = async (row) => {
@@ -58,7 +59,7 @@ function ActivityList({ businessId }) {
     try {
       const updated = await undoAction(businessId, row.id);
       setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, ...updated } : r)));
-    } catch (e) { setError(e.message); } finally { setBusyId(''); }
+    } catch (e) { setError(friendlyError(e)); } finally { setBusyId(''); }
   };
 
   const groups = [];
@@ -121,13 +122,13 @@ function ActivityList({ businessId }) {
 function AllowedList({ businessId }) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState('');
-  useEffect(() => { fetchActionPrefs(businessId).then(setItems).catch((e) => setError(e.message)); }, [businessId]);
+  useEffect(() => { fetchActionPrefs(businessId).then(setItems).catch((e) => setError(friendlyError(e))); }, [businessId]);
 
   const toggle = async (item) => {
     const on = !item.always_allow;
     setItems((prev) => prev.map((x) => (x.type === item.type ? { ...x, always_allow: on } : x)));
     try { await setActionPref(businessId, item.type, on); } catch (e) {
-      setError(e.message);
+      setError(friendlyError(e));
       setItems((prev) => prev.map((x) => (x.type === item.type ? { ...x, always_allow: !on } : x)));
     }
   };

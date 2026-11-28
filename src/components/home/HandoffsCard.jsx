@@ -5,6 +5,7 @@ import { getOpenHandoffs, resolveHandoff } from '../../services/handoffService';
 import { timeAgo } from '../../utils/leadHelpers';
 import { openLead } from './homeCopy';
 import useRefreshOnFocus from '../../hooks/useRefreshOnFocus';
+import { friendlyError } from '../../lib/friendlyError';
 
 // Chats the AI handed over to a person. It is the first thing to look at, so it only shows when something is waiting.
 // The owner also gets a WhatsApp message from HeySasa for each one (see Handoff & Closing in the Playground).
@@ -24,7 +25,7 @@ export default function HandoffsCard({ businessId }) {
     try {
       await resolveHandoff(businessId, item.conversation_id);
       setItems((list) => (list ?? []).filter((x) => x.conversation_id !== item.conversation_id));
-    } catch (e) { setError(e.message || 'Could not mark that as handled.'); } finally { setBusyId(null); }
+    } catch (e) { setError(friendlyError(e, 'Could not mark that as handled.')); } finally { setBusyId(null); }
   };
 
   if (!items?.length) return null;

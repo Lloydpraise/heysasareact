@@ -23,6 +23,7 @@ import { AccountProvider } from './context/AccountContext';
 import { useAuth } from './context/useAuth';
 import { useSetupStatus } from './hooks/useSetupStatus';
 import { isOnboarding } from './components/home/setupGate';
+import ConnectionStatus from './components/shared/ConnectionStatus';
 
 function tabFromPath(path) {
   if (path.includes('/leads')) return 'leads';
@@ -35,7 +36,7 @@ function tabFromPath(path) {
   return 'home';   // Home is the first page, also for "/"
 }
 
-class WorkspaceErrorBoundary extends Component {
+export class WorkspaceErrorBoundary extends Component {
   state = { hasError: false };
 
   static getDerivedStateFromError() {
@@ -52,11 +53,17 @@ class WorkspaceErrorBoundary extends Component {
     if (this.state.hasError) {
       return (
         <main role="alert" className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[var(--app-bg)] px-6 text-center text-[var(--app-fg)]">
-          <h1 className="text-lg font-semibold">The workspace ran into a problem.</h1>
-          <p className="max-w-md text-sm text-slate-500">You can try reopening it without reloading the whole page.</p>
-          <button type="button" onClick={this.retry} className="rounded-full bg-[#28A745] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1f8d3d]">
-            Try again
-          </button>
+          <h1 className="text-lg font-semibold">This page did not load properly.</h1>
+          <p className="max-w-md text-sm text-slate-500">Your data is safe. Try again, or reload the page. If it keeps happening, contact support and tell us what you were doing.</p>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button type="button" onClick={this.retry} className="rounded-full bg-[#28A745] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1f8d3d]">
+              Try again
+            </button>
+            <button type="button" onClick={() => window.location.reload()} className="rounded-full border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+              Reload page
+            </button>
+            <a href="/contact" className="rounded-full px-4 py-2 text-sm font-semibold text-[#28A745] hover:underline">Contact support</a>
+          </div>
         </main>
       );
     }
@@ -239,11 +246,17 @@ export default function App() {
   const { user, loading } = useAuth();
 
   if (loading) {
-    return <div className="flex min-h-screen items-center justify-center bg-[var(--app-bg)] text-sm text-slate-500">Loading workspace...</div>;
+    return (
+      <>
+        <ConnectionStatus />
+        <div className="flex min-h-screen items-center justify-center bg-[var(--app-bg)] text-sm text-slate-500">Loading workspace...</div>
+      </>
+    );
   }
 
   return (
     <BrowserRouter>
+      <ConnectionStatus />
       <Routes>
         <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
         <Route path="/signup" element={user ? <Navigate to="/" replace /> : <SignupPage />} />

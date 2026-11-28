@@ -5,6 +5,7 @@ import { applySwitches, approveMessageGroup, approvePlaybookPlan, getHomeApprova
 import { goToTab } from './homeCopy';
 import HelpGuide from './guides/HelpGuide';
 import useRefreshOnFocus from '../../hooks/useRefreshOnFocus';
+import { friendlyError } from '../../lib/friendlyError';
 
 const primary = 'rounded-full bg-[#28A745] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1f8d3d] disabled:opacity-50';
 const quiet = 'rounded-full px-3 py-2 text-sm font-medium text-slate-500 hover:text-slate-700';
@@ -23,7 +24,7 @@ export default function ApprovalsCard({ businessId, onChanged }) {
       setData(approvals);
       setFollowupsOn(defaults.followups.on);
       setError('');
-    } catch (e) { setError(e.message); setData((current) => current || { groups: [] }); }
+    } catch (e) { setError(friendlyError(e)); setData((current) => current || { groups: [] }); }
   }, [businessId]);
 
   useEffect(() => {
@@ -44,14 +45,14 @@ export default function ApprovalsCard({ businessId, onChanged }) {
       }
       await load();
       onChanged?.();
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(friendlyError(e)); }
     finally { setBusyKey(''); }
   };
 
   const toggleFollowups = async () => {
     setError('');
     try { await applySwitches(businessId, { followups: !followupsOn }); await load(); }
-    catch (e) { setError(e.message); }
+    catch (e) { setError(friendlyError(e)); }
   };
 
   const groups = data?.groups || [];

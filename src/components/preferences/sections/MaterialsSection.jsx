@@ -1,5 +1,6 @@
 import { GlassCard, Toggle } from '../shared/ui';
 import { ICONS, MAT_CONFIG } from '../../../constants/preferencesConfig';
+import { friendlyError } from '../../../lib/friendlyError';
 
 export function MaterialsSection({
   materials,
@@ -34,7 +35,7 @@ export function MaterialsSection({
         )}
       </GlassCard>
 
-      {loadError && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">Could not load materials: {loadError.message}</p>}
+      {loadError && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{friendlyError(loadError, 'Could not load materials.')}</p>}
 
       {showForm ? (
         <MaterialForm 

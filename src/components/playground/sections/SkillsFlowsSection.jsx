@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useChatAiConfig } from '../../../hooks/useChatAiConfig';
 import { SkillsPanel } from '../SkillsPanel';
 import { FlowsPanel } from '../FlowsPanel';
+import { friendlyError } from '../../../lib/friendlyError';
 
 const TABS = [
   { id: 'skills', label: 'Skills' },
@@ -13,7 +14,7 @@ export function SkillsFlowsSection({ businessId, showToast }) {
   const { skills, defaults, flows, targets, loading, error, reload } = useChatAiConfig(businessId);
 
   if (loading) return <p className="text-sm text-[#94A3B8]">Loading skills and flows…</p>;
-  if (error) return <p className="text-sm text-red-500">Could not load skills and flows: {error.message}</p>;
+  if (error) return <p className="text-sm text-red-500">{friendlyError(error, 'Could not load skills and flows.')}</p>;
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">

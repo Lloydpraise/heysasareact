@@ -13,6 +13,7 @@ import { useToast } from '../../hooks/useToast';
 import { useAuth } from '../../context/useAuth';
 import { supabase } from '../../lib/supabase';
 import { generatePersonaPack } from '../../services/personaPackService';
+import { friendlyError } from '../../lib/friendlyError';
 
 export default function PlaygroundPage({ businessId }) {
   const { user } = useAuth();
@@ -36,7 +37,7 @@ export default function PlaygroundPage({ businessId }) {
       await personaPack.reload();
       showToast(result?.message || 'New AI persona generated.');
     } catch (error) {
-      showToast(error.message || 'Could not generate a new AI persona.', 'error');
+      showToast(friendlyError(error, 'Could not generate a new AI persona.'), 'error');
     } finally {
       setIsGeneratingPersona(false);
     }

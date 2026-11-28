@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSetupStatus } from '../services/setupService';
+import { friendlyError } from '../lib/friendlyError';
 
 const ACTIVE = new Set(['waiting_history', 'running', 'home_ready', 'finishing']);
 
@@ -18,7 +19,7 @@ export function useSetupStatus(businessId) {
       setError('');
       return next;
     } catch (e) {
-      setError(e.message || 'Could not check your setup.');
+      setError(friendlyError(e, 'Could not check your setup.'));
       return null;
     }
   }, [businessId]);

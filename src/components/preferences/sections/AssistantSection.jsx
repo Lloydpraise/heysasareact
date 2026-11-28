@@ -3,6 +3,7 @@ import { Check, Loader2, Pin, PinOff, Plus, Sparkles, Trash2 } from 'lucide-reac
 import { GlassCard } from '../shared/ui';
 import { useAuth } from '../../../context/useAuth';
 import { addNote, deleteNote, getPreferences, listNotes, listSkills, savePreferences, updateNote } from '../../../services/assistantService';
+import { friendlyError } from '../../../lib/friendlyError';
 
 const LANGUAGES = [['auto', 'Match my customers'], ['english', 'English'], ['swahili', 'Swahili'], ['mixed', 'English + Swahili mix']];
 const EMOJI = [['none', 'No emojis'], ['light', 'A little'], ['normal', 'Natural']];
@@ -45,7 +46,7 @@ export function AssistantSection() {
         if (cancelled) return;
         setPrefs(p); setSavedPrefs(p); setSkills(sk); setNotes(n); setError('');
       } catch (e) {
-        if (!cancelled) setError(e.message || 'Could not load Ask HeySasa settings.');
+        if (!cancelled) setError(friendlyError(e, 'Could not load Ask HeySasa settings.'));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -63,10 +64,10 @@ export function AssistantSection() {
         personalization: prefs.personalization || '', language: prefs.language, emoji_level: prefs.emoji_level, message_length: prefs.message_length,
       });
       setPrefs(saved); setSavedPrefs(saved); setJustSaved(true); setTimeout(() => setJustSaved(false), 2000);
-    } catch (e) { setError(e.message); } finally { setSaving(false); }
+    } catch (e) { setError(friendlyError(e)); } finally { setSaving(false); }
   };
 
-  const run = async (action) => { setError(''); try { await action(); setNotes(await listNotes(businessId)); } catch (e) { setError(e.message); } };
+  const run = async (action) => { setError(''); try { await action(); setNotes(await listNotes(businessId)); } catch (e) { setError(friendlyError(e)); } };
 
   if (loading && !prefs) return <div className="w-full rounded-2xl bg-white/60 p-8 text-center text-sm text-slate-500">Loading…</div>;
   if (!prefs) {

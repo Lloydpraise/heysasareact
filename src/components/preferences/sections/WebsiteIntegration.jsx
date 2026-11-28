@@ -7,6 +7,7 @@ import { accountDisplayName } from '../../../services/accountsService';
 import {
   createApiKey, fetchWebsiteIntegration, resetEventTemplate, revokeApiKey, saveEventTemplate, saveKeyWebhook, sendTestEvent, testKeyWebhook,
 } from '../../../services/integrationsService';
+import { friendlyError } from '../../../lib/friendlyError';
 
 // Preferences -> Integrations -> Website: the API key a website uses, how to send events, the message for each
 // event, a test button and the latest events. Backend: src/events/routes.js (EVENTS_API.md).
@@ -123,7 +124,7 @@ function TemplateEditor({ template, canManage, onSave, onReset }) {
 
   const save = async () => {
     setSaving(true); setError('');
-    try { await onSave({ ...draft, delayMinutes: Number(draft.delayMinutes) || 0 }); } catch (e) { setError(e.message); }
+    try { await onSave({ ...draft, delayMinutes: Number(draft.delayMinutes) || 0 }); } catch (e) { setError(friendlyError(e)); }
     setSaving(false);
   };
 
@@ -196,12 +197,12 @@ function KeyWebhook({ businessId, apiKey, canManage, deliveries, onSaved }) {
       if (result.secret) setSecret(result.secret);
       setState({ busy: false, message: result.webhookUrl ? 'Saved.' : 'Webhook removed.', error: '' });
       onSaved();
-    } catch (e) { setState({ busy: false, message: '', error: e.message }); }
+    } catch (e) { setState({ busy: false, message: '', error: friendlyError(e) }); }
   };
   const ping = async () => {
     setState({ busy: true, message: '', error: '' });
     try { await testKeyWebhook(businessId, apiKey.id); setState({ busy: false, message: 'Test sent. Its result shows below in a few seconds.', error: '' }); setTimeout(onSaved, 4000); }
-    catch (e) { setState({ busy: false, message: '', error: e.message }); }
+    catch (e) { setState({ busy: false, message: '', error: friendlyError(e) }); }
   };
   if (!canManage && !apiKey.webhook_url) return null;
   return (
@@ -259,7 +260,7 @@ export function WebsiteIntegration() {
 
   const load = useCallback(async () => {
     if (!businessId) return;
-    try { setData(await fetchWebsiteIntegration(businessId)); setError(''); } catch (e) { setError(e.message); }
+    try { setData(await fetchWebsiteIntegration(businessId)); setError(''); } catch (e) { setError(friendlyError(e)); }
     setLoading(false);
   }, [businessId]);
   useEffect(() => {
@@ -280,12 +281,12 @@ export function WebsiteIntegration() {
       const result = await createApiKey(businessId, { label: keyLabel, accountId: keyAccountId || null });
       setNewKey(result.key);
       await load();
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(friendlyError(e)); }
     setKeyBusy(false);
   };
   const revoke = async (key) => {
     if (!window.confirm(`Revoke "${key.label}"? Any website using it stops working straight away.`)) return;
-    try { await revokeApiKey(businessId, key.id); await load(); } catch (e) { setError(e.message); }
+    try { await revokeApiKey(businessId, key.id); await load(); } catch (e) { setError(friendlyError(e)); }
   };
   const runTest = async () => {
     setTestState({ busy: true, message: '', error: '' });
@@ -293,7 +294,7 @@ export function WebsiteIntegration() {
       const event = await sendTestEvent(businessId, { phone: testPhone });
       setTestState({ busy: false, message: `Test receipt queued for ${event.phone}. It goes out within a minute or two. Watch "Latest events" below.`, error: '' });
       await load();
-    } catch (e) { setTestState({ busy: false, message: '', error: e.message }); }
+    } catch (e) { setTestState({ busy: false, message: '', error: friendlyError(e) }); }
   };
 
   return (
@@ -421,7 +422,7 @@ export function WebsiteIntegration() {
               template={template}
               canManage={canManage}
               onSave={async (draft) => { await saveEventTemplate(businessId, template.event, draft); await load(); }}
-              onReset={async () => { try { await resetEventTemplate(businessId, template.event); await load(); } catch (e) { setError(e.message); } }}
+              onReset={async () => { try { await resetEventTemplate(businessId, template.event); await load(); } catch (e) { setError(friendlyError(e)); } }}
             />
           ))}
         </div>
@@ -438,7 +439,7 @@ export function WebsiteIntegration() {
                 try {
                   await saveEventTemplate(businessId, customEvent, { enabled: true, body: 'Hi {{first_name}}, ', delayMinutes: 0, respectQuietHours: false });
                   setCustomEvent(''); await load();
-                } catch (e) { setError(e.message); }
+                } catch (e) { setError(friendlyError(e)); }
               }}
               className="inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 disabled:opacity-50"
             >

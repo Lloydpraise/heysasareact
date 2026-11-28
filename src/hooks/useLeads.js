@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MOCK_LEADS } from '../services/mockLeads';
 import leadsService from '../services/leadsService';
+import { friendlyError } from '../lib/friendlyError';
+import { useReloadOnReconnect } from './useRefreshOnFocus';
 
 const USE_MOCK_DATA = import.meta.env.VITE_USE_MOCK_LEADS === 'true';
 
@@ -58,7 +60,7 @@ export function useLeads() {
 
       if (!data) {
         console.error('[useLeads] Live lead query returned no data.');
-        setError('Could not load live leads.');
+        setError('Could not load your leads right now. Please try again in a few minutes. If it keeps happening, contact support.');
         if (!silent) setLeads([]);
         return;
       }
@@ -69,7 +71,7 @@ export function useLeads() {
     } catch (err) {
       console.error('[useLeads] fetch failed:', err);
       if (!silent) setLeads([]);
-      setError(err.message || 'Could not load leads.');
+      setError(friendlyError(err, 'Could not load leads.'));
     } finally {
       if (!silent) setLoading(false);
     }
@@ -300,6 +302,8 @@ export function useLeads() {
     },
     [patchLead]
   );
+
+  useReloadOnReconnect(fetchLeads);
 
   return { leads, loading, error, refetch: fetchLeads, patchLead, addLead, addBulkLeads, getChats, approveDraft, skipDraft, sendConsentMessage, updateLeadState, updateLead, deleteLead, analyzeLead, markAsBought };
 }

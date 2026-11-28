@@ -5,6 +5,7 @@ import { applySwitches, getSetupDefaults } from '../../services/setupService';
 import { goToTab, openPreferences } from './homeCopy';
 import HelpGuide from './guides/HelpGuide';
 import AudiencePicker from './AudiencePicker';
+import { friendlyError } from '../../lib/friendlyError';
 
 const primary = 'rounded-full bg-[#28A745] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1f8d3d] disabled:opacity-50';
 const quiet = 'rounded-full px-3 py-2 text-sm font-medium text-slate-500 hover:text-slate-700';
@@ -72,7 +73,7 @@ export default function SwitchesCard({ businessId, onFinish, compact = false, hi
 
   const load = useCallback(async () => {
     try { setDefaults(await getSetupDefaults(businessId)); setError(''); }
-    catch (e) { setError(e.message); }
+    catch (e) { setError(friendlyError(e)); }
   }, [businessId]);
 
   // The brand voice may still be learning: check again until auto chat can be switched on.
@@ -89,7 +90,7 @@ export default function SwitchesCard({ businessId, onFinish, compact = false, hi
       const result = await applySwitches(businessId, request);
       if (result.warnings?.includes('subscription_inactive')) setNote('Your plan is not active yet, so nothing will be sent until it is.');
       await load();
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(friendlyError(e)); }
     finally { setBusy(false); }
   };
 

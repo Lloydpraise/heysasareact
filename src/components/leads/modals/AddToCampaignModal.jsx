@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Check, Megaphone, X } from 'lucide-react';
 import { fetchCampaigns } from '../../../services/listsCampaignsService';
 import { MOCK_CAMPAIGNS } from '../../listsCampaigns/constants';
+import { friendlyError } from '../../../lib/friendlyError';
 
 export default function AddToCampaignModal({ lead, open, onClose, onConfirm, businessId }) {
   const [campaigns, setCampaigns] = useState([]);
@@ -35,7 +36,7 @@ export default function AddToCampaignModal({ lead, open, onClose, onConfirm, bus
     try {
       await onConfirm(selectedCampaign);
     } catch (confirmError) {
-      setError(confirmError.message || 'Could not add lead to campaign.');
+      setError(friendlyError(confirmError, 'Could not add lead to campaign.'));
     } finally {
       setIsSaving(false);
     }

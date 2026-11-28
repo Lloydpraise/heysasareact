@@ -10,6 +10,7 @@ import {
   fetchAutoCampaigns,
   pauseCampaign,
 } from '../../../../services/listsCampaignsService';
+import { friendlyError } from '../../../../lib/friendlyError';
 
 function StatusPill({ status }) {
   const map = {
@@ -71,7 +72,7 @@ export default function AutoCampaignsPanel({ businessId, onChanged, openRuleId =
         await pauseCampaign(auto.campaignId, true);
         refresh();
       } catch (err) {
-        setError(err.message || 'Could not pause this campaign.');
+        setError(friendlyError(err, 'Could not pause this campaign.'));
       } finally {
         setBusyRule('');
       }
@@ -88,7 +89,7 @@ export default function AutoCampaignsPanel({ businessId, onChanged, openRuleId =
       await activateAutoCampaign(businessId, auto.ruleId);
       refresh();
     } catch (err) {
-      setError(err.message || 'Could not activate this campaign.');
+      setError(friendlyError(err, 'Could not activate this campaign.'));
     } finally {
       setBusyRule('');
     }

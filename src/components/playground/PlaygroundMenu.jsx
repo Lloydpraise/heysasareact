@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FileDown, Loader2, MessageSquarePlus, MoreHorizontal, Sparkles, SlidersHorizontal, Swords } from 'lucide-react';
 import { STRESS_TEST_SCENARIOS } from '../../constants/playgroundConfig';
 import { downloadPersonaPackPdf } from '../../utils/downloadPersonaPackPdf';
+import { friendlyError } from '../../lib/friendlyError';
 
 const TIERS = { intelligent: ['Intelligent', '#28A745'], medium: ['Medium', '#FF8C00'], fast: ['Fast', '#94A3B8'] };
 
@@ -33,7 +34,7 @@ export default function PlaygroundMenu({ businessId, pack, isAuthenticated, show
       downloadPersonaPackPdf(pack, businessId);
       showToast?.('Persona pack PDF downloaded.');
     } catch (error) {
-      showToast?.(error.message || 'Could not download the persona pack.', 'error');
+      showToast?.(friendlyError(error, 'Could not download the persona pack.'), 'error');
     }
     close();
   };

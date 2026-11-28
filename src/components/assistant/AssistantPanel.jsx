@@ -8,6 +8,7 @@ import ActionCard, { Pill } from './ActionCard';
 import GuideCard from './GuideCard';
 import ActivityView from './ActivityView';
 import assistantIcon from '../../assets/images/favicon.ico';
+import { friendlyError } from '../../lib/friendlyError';
 
 const PENDING = 'pending';
 
@@ -83,7 +84,7 @@ export default function AssistantPanel({ businessId, target, onClose, isMobile, 
 
   const openHistory = async () => {
     setView('history'); setHistoryError('');
-    try { setHistory(await listConversations(businessId, { limit: 50 })); } catch (e) { setHistoryError(e.message); }
+    try { setHistory(await listConversations(businessId, { limit: 50 })); } catch (e) { setHistoryError(friendlyError(e)); }
   };
 
   const openConversation = async (id) => {
@@ -92,7 +93,7 @@ export default function AssistantPanel({ businessId, target, onClose, isMobile, 
       const full = await getConversation(businessId, id);
       setConversationId(full.conversation.id);
       setMessages(withActions(full));
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(friendlyError(e)); }
   };
 
   const send = async (raw, retry = false) => {
@@ -129,7 +130,7 @@ export default function AssistantPanel({ businessId, target, onClose, isMobile, 
         code: e?.code ?? null,
       });
       setMessages((m) => m.filter((x) => x.id !== PENDING));
-      setError(e.message || 'Something went wrong.');
+      setError(friendlyError(e, 'Something went wrong.'));
       setFailedText(text);
     } finally {
       setBusy(false); setStatus(''); setWritingDraft(false);

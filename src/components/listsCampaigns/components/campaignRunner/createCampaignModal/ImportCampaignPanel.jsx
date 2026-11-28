@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Upload, Download, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { readCampaignFile, downloadJsonTemplate, downloadXlsxTemplate } from '../../../../../utils/campaignImport';
+import { friendlyError } from '../../../../../lib/friendlyError';
 
 // "Upload / create": shown above the normal create screen. Reads a campaign file, checks it,
 // and hands one campaign to the form. Lists and the WhatsApp number stay in the app.
@@ -20,7 +21,7 @@ export default function ImportCampaignPanel({ onApply, appliedName }) {
     try {
       setResults(await readCampaignFile(file));
     } catch (err) {
-      setFileError(err.message || 'Could not read that file.');
+      setFileError(friendlyError(err, 'Could not read that file.'));
     } finally {
       setBusy(false);
     }

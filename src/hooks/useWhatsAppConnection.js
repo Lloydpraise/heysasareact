@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { friendlyError } from '../lib/friendlyError';
 
 const jsonHeaders = {
   'Content-Type': 'application/json',
@@ -76,9 +77,9 @@ export function useWhatsAppConnection() {
 
       return result;
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Something went wrong while connecting WhatsApp.';
+      const message = friendlyError(err, 'Could not connect WhatsApp.');
       setError(message);
-      throw new Error(message);
+      throw new Error(message, { cause: err });
     } finally {
       setIsSubmitting(false);
     }

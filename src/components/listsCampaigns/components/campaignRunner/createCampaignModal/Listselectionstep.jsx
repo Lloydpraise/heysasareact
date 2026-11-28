@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import { fetchCampaignListLocks, fetchListsForCampaignPicker, previewCampaignAudience } from '../../../../../services/listsCampaignsService';
+import { friendlyError } from '../../../../../lib/friendlyError';
 
 const MAX_LISTS = 2;
 
@@ -19,7 +20,7 @@ export default function ListSelectionStep({ businessId, campaignId, selectedList
         setLists(rows);
         setCampaignLocks(locks);
       })
-      .catch((err) => { if (!cancelled) setLoadError(err.message || 'Could not load lists.'); });
+      .catch((err) => { if (!cancelled) setLoadError(friendlyError(err, 'Could not load lists.')); });
     return () => { cancelled = true; };
   }, [businessId, campaignId]);
 
@@ -39,7 +40,7 @@ export default function ListSelectionStep({ businessId, campaignId, selectedList
       })
       .catch((err) => {
         if (cancelled) return;
-        setAudience({ error: err.message || 'Could not compute audience.' });
+        setAudience({ error: friendlyError(err, 'Could not compute audience.') });
       })
       .finally(() => { if (!cancelled) setAudienceLoading(false); });
     return () => { cancelled = true; };

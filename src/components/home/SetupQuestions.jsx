@@ -3,6 +3,7 @@ import AnCard from '../analytics/shared/AnCard';
 import { fetchDiscoveredProducts, saveSetupAnswers } from '../../services/setupService';
 import { DAY_LABELS, DEFAULT_HOURS, HANDOFF_OPTIONS, goToTab } from './homeCopy';
 import HelpGuide from './guides/HelpGuide';
+import { friendlyError } from '../../lib/friendlyError';
 
 const STEPS = ['hours', 'handoff', 'products'];   // "Is this what you sell?" is last, so the product results are ready
 const primary = 'rounded-full bg-[#28A745] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1f8d3d] disabled:opacity-50';
@@ -35,7 +36,7 @@ export default function SetupQuestions({ businessId, status, onDone, initialStep
     setSaving(true);
     setError('');
     try { await saveSetupAnswers(businessId, answers); next(); }
-    catch (e) { setError(e.message); }
+    catch (e) { setError(friendlyError(e)); }
     finally { setSaving(false); }
   };
 

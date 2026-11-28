@@ -13,6 +13,7 @@ import ImportModal from './ImportModal';
 import { inputClass } from './shared';
 import { useAccount } from '../../context/useAccount';
 import { accountDisplayName, importToAccount } from '../../services/accountsService';
+import { friendlyError } from '../../lib/friendlyError';
 
 const VIEW_KEY = 'heysasa_products_view';
 const readView = () => { try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid'; } catch { return 'grid'; } };
@@ -117,7 +118,7 @@ export default function ProductsPage() {
       await store.reload();
       showToast(copied ? `Copied ${copied} product${copied === 1 ? '' : 's'} into this account.` : 'Nothing new to copy.');
     } catch (e) {
-      showToast(e.message || 'Could not import from the business catalog.', 'error');
+      showToast(friendlyError(e, 'Could not import from the business catalog.'), 'error');
     } finally {
       setImportingCatalog(false);
     }
@@ -179,7 +180,7 @@ export default function ProductsPage() {
 
   const notify = showToast;
   const act = useCallback(async (work, done) => {
-    try { await work(); if (done) showToast(done); } catch (e) { showToast(e.message || 'That did not save. Try again.', 'error'); }
+    try { await work(); if (done) showToast(done); } catch (e) { showToast(friendlyError(e, 'That did not save. Try again.'), 'error'); }
   }, [showToast]);
 
   const word = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -203,7 +204,7 @@ export default function ProductsPage() {
       showToast('Changes saved.');
       return true;
     } catch (e) {
-      showToast(e.message || 'That did not save. Try again.', 'error');
+      showToast(friendlyError(e, 'That did not save. Try again.'), 'error');
       return false;
     }
   };
@@ -230,7 +231,7 @@ export default function ProductsPage() {
     try {
       const result = await store.scanChats();
       showToast(result?.alreadyRunning ? 'A scan is already running.' : 'Scan started.');
-    } catch (e) { showToast(e.message, 'error'); } finally { setScanning(false); }
+    } catch (e) { showToast(friendlyError(e), 'error'); } finally { setScanning(false); }
   };
 
   const cardProps = (p) => ({

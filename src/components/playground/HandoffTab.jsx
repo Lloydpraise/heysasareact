@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AlertCircle, BellRing, Info, Loader2, Plus, Send, Trash2, UserRound, X } from 'lucide-react';
 import { sendTestHandoff } from '../../services/handoffService';
+import { friendlyError } from '../../lib/friendlyError';
 
 const URGENCY = [{ id: 'low', label: 'Low' }, { id: 'normal', label: 'Normal' }, { id: 'high', label: 'Urgent' }];
 const newId = (p) => `${p}${Date.now().toString(36)}${Math.floor(Math.random() * 36).toString(36)}`.slice(0, 20);
@@ -54,7 +55,7 @@ export default function HandoffTab({ businessId, handoff, showToast, children })
     try {
       const r = await sendTestHandoff(businessId);
       showToast?.(r.sent === r.of ? 'Test alert sent. Check WhatsApp.' : `Sent to ${r.sent} of ${r.of}.`);
-    } catch (e) { showToast?.(e.message || 'Could not send the test.', 'error'); } finally { setTesting(false); }
+    } catch (e) { showToast?.(friendlyError(e, 'Could not send the test.'), 'error'); } finally { setTesting(false); }
   };
 
   if (loading) return <p className="flex items-center gap-2 py-6 text-sm text-slate-400"><Loader2 size={15} className="animate-spin" /> Loading…</p>;

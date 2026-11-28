@@ -14,6 +14,7 @@ import { useAuth } from '../../../context/useAuth';
 import { useAccount } from '../../../context/useAccount';
 import PhoneMismatchNotice from '../../accounts/PhoneMismatchNotice';
 import { accountDisplayName, accountStatusLabel, accountStatusTone, formatAccountPhone } from '../../../services/accountsService';
+import { friendlyError } from '../../../lib/friendlyError';
 
 const HISTORY_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -54,7 +55,7 @@ export function WhatsAppSection() {
       setHistoryLoading(false);
     } catch (error) {
       setHistoryLoading(false);
-      setHistoryError(error.message || 'Could not load WhatsApp history.');
+      setHistoryError(friendlyError(error, 'Could not load WhatsApp history.'));
     }
   };
 
@@ -71,7 +72,7 @@ export function WhatsAppSection() {
       setConnections((current) => current.filter((item) => item.id !== connection.id));
       refreshAccounts();
     } catch (error) {
-      setHistoryError(error.message || 'Could not disconnect this WhatsApp instance.');
+      setHistoryError(friendlyError(error, 'Could not disconnect this WhatsApp instance.'));
     } finally {
       setDisconnectingId(null);
     }

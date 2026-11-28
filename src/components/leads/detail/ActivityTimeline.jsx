@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { formatDate, timeAgo } from '../../../utils/leadHelpers';
 import { Bar } from '../../shared/Skeleton';
+import { friendlyError } from '../../../lib/friendlyError';
 
 const TYPE_STYLE = {
   came_in: { Icon: UserPlus, tone: 'bg-blue-50 text-blue-600' },
@@ -56,7 +57,7 @@ export default function ActivityTimeline({ events, loading, problems = [], onAdd
       await onAddNote(note);
       setNote('');
     } catch (noteError) {
-      setError(noteError.message || 'Could not save the note.');
+      setError(friendlyError(noteError, 'Could not save the note.'));
     } finally {
       setSaving(false);
     }

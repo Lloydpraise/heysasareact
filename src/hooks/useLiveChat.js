@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { sendTestMessage } from '../services/chatAgentService';
 import { supabase } from '../lib/supabase';
+import { friendlyError } from '../lib/friendlyError';
 
 function newSimConversationId() {
   return `sim_${crypto.randomUUID()}`;
@@ -103,7 +104,7 @@ export function useLiveChat(businessId) {
         ]);
       } catch (err) {
         setSendError(err);
-        setMessages((m) => [...m, { role: 'assistant', content: `⚠️ ${err.message || 'Request failed — check the sasa-brain logs.'}` }]);
+        setMessages((m) => [...m, { role: 'assistant', content: `⚠️ ${friendlyError(err, 'The test chat could not answer.')}` }]);
       } finally {
         setSending(false);
       }
