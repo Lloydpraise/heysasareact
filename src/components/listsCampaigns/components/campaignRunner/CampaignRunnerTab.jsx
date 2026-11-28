@@ -3,7 +3,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { Activity, Plus, Upload } from 'lucide-react';
 import { useListsCampaigns } from '../../ListsCampaignsContext';
 import { MOCK_CAMPAIGNS } from '../../constants';
-import { fetchCampaigns, subscribeToCampaigns } from '../../../../services/listsCampaignsService';
+import { fetchCampaigns, getCachedCampaigns, subscribeToCampaigns } from '../../../../services/listsCampaignsService';
+import { throttledRefresh } from '../../../../lib/throttledRefresh';
 import leadsService from '../../../../services/leadsService';
 import CampaignCard from './CampaignCard';
 import CampaignRow from './CampaignRow';
@@ -23,7 +24,8 @@ import { useIsMobile } from '../../../../hooks/useIsMobile';
 
 export default function CampaignRunnerTab({ onNeedLists, presetListId = null, onPresetHandled, autoRuleToOpen = null, onAutoRuleHandled, onRuleMissing }) {
   const { businessId, lists } = useListsCampaigns();
-  const [campaigns, setCampaigns] = useState(() => (businessId ? null : MOCK_CAMPAIGNS));
+  // Campaigns already loaded earlier in this visit show at once (no skeleton) and are refreshed quietly behind them.
+  const [campaigns, setCampaigns] = useState(() => (businessId ? getCachedCampaigns(businessId)?.rows ?? null : MOCK_CAMPAIGNS));
   const [expandedId, setExpandedId] = useState(null);
   const [viewChoice, setView] = useState('list');
   const isMobile = useIsMobile();
@@ -82,7 +84,8 @@ export default function CampaignRunnerTab({ onNeedLists, presetListId = null, on
     if (!businessId) {
       return;
     }
-    refetch();
+    const cached = getCachedCampaigns(businessId);
+    if (!cached || Date.now() - cached.at > 60_000) refetch();
   }, [businessId, refetch]);
 
   const openImportCampaign = () => {
@@ -127,11 +130,11 @@ export default function CampaignRunnerTab({ onNeedLists, presetListId = null, on
   useEffect(() => {
     if (!businessId) return undefined;
 
-    const unsubscribe = subscribeToCampaigns(businessId, () => {
-      refetch();
-    });
+    // Every message a campaign sends is a change. Re-read the campaigns at most every 20 s, and not while the tab is hidden.
+    const refresh = throttledRefresh(() => refetch(), 20_000);
+    const unsubscribe = subscribeToCampaigns(businessId, refresh);
 
-    return unsubscribe;
+    return () => { refresh.cancel(); unsubscribe(); };
   }, [businessId, refetch]);
 
   if (!campaigns) return <CampaignsSkeleton />;

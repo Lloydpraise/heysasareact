@@ -181,6 +181,23 @@ export async function fetchListContacts(businessId, listId) {
   return contactIds.map((contactId) => contactById.get(contactId)).filter(Boolean);
 }
 
+// The people in a list, one page at a time (with search): a list can hold thousands, and the screen shows 50.
+// Returns { contacts, total }. Falls back to loading the list and slicing it when the database function is missing.
+export async function fetchListContactsPage(businessId, listId, { search = '', limit = 50, offset = 0 } = {}) {
+  if (!supabase || !businessId || !listId) return { contacts: [], total: 0 };
+  const { data, error } = await supabase.rpc('list_contacts_page', {
+    p_business_id: businessId, p_list_id: String(listId), p_search: search.trim() || null, p_limit: limit, p_offset: offset,
+  });
+  if (error) {
+    if (!/PGRST202|42883|could not find the function/i.test(`${error.code || ''} ${error.message || ''}`)) throw error;
+    const all = await fetchListContacts(businessId, listId);
+    const q = search.trim().toLowerCase();
+    const matching = q ? all.filter((c) => String(c.name || '').toLowerCase().includes(q) || String(c.phone || '').includes(q)) : all;
+    return { contacts: matching.slice(offset, offset + limit), total: matching.length };
+  }
+  return { contacts: data?.rows || [], total: Number(data?.total) || 0 };
+}
+
 export async function fetchManualListLeadIds(businessId) {
   const { data: lists, error: listsError } = await supabase
     .from('lists')
@@ -313,7 +330,41 @@ export async function previewCampaignAudience(businessId, listIds) {
   };
 }
 
+function addDelivery(deliveryCounts, campaignId, status, n) {
+  if (!deliveryCounts.has(campaignId)) deliveryCounts.set(campaignId, { sent: 0, skipped: 0, failed: 0, queued: 0, cancelled: 0 });
+  const counts = deliveryCounts.get(campaignId);
+  if (status === 'sent') counts.sent += n;
+  else if (status === 'skipped') counts.skipped += n;
+  else if (status === 'failed') counts.failed += n;
+  else if (status === 'cancelled') counts.cancelled += n;
+  else if (['pending', 'ready_to_send', 'awaiting_approval'].includes(status)) counts.queued += n;
+}
+
+// Sent / skipped / failed / queued per campaign, counted by the database: a handful of rows however many messages
+// were queued. Returns null when the function is not installed yet (supabase/migrations/20261128000000_lazy_loading_functions.sql).
+async function fetchDeliveryCountsFromDatabase(businessId) {
+  const { data, error } = await supabase.rpc('campaign_delivery_counts', { p_business_id: businessId });
+  if (error) {
+    if (/PGRST202|42883|could not find the function/i.test(`${error.code || ''} ${error.message || ''}`)) return null;
+    throw error;
+  }
+  const counts = new Map();
+  for (const row of data || []) addDelivery(counts, row.campaign_id, row.status, Number(row.n) || 0);
+  return counts;
+}
+
+// What the campaigns screen has already loaded, kept per business so coming back to it (another tab, another
+// screen and back) shows it at once. The screen refreshes it quietly when it is old.
+const campaignsCache = new Map();
+export const getCachedCampaigns = (businessId) => campaignsCache.get(businessId) || null;
+
 export async function fetchCampaigns(businessId) {
+  const rows = await loadCampaigns(businessId);
+  campaignsCache.set(businessId, { rows, at: Date.now() });
+  return rows;
+}
+
+async function loadCampaigns(businessId) {
   const { data: campaigns, error } = await supabase
     .from('v_campaign_summary')
     .select('*')
@@ -322,31 +373,24 @@ export async function fetchCampaigns(businessId) {
 
   if (!campaigns?.length) return [];
 
-  const deliveryCounts = new Map();
-  const pageSize = 1000;
-  for (let offset = 0; ; offset += pageSize) {
-    const { data: queueRows, error: queueError } = await supabase
-      .from('follow_up_queue')
-      .select('campaign_id, status')
-      .eq('business_id', businessId)
-      .not('campaign_id', 'is', null)
-      .order('campaign_id', { ascending: true })
-      .order('status', { ascending: true })
-      .range(offset, offset + pageSize - 1);
-    if (queueError) throw queueError;
-
-    for (const row of queueRows || []) {
-      if (!deliveryCounts.has(row.campaign_id)) {
-        deliveryCounts.set(row.campaign_id, { sent: 0, skipped: 0, failed: 0, queued: 0, cancelled: 0 });
-      }
-      const counts = deliveryCounts.get(row.campaign_id);
-      if (row.status === 'sent') counts.sent += 1;
-      else if (row.status === 'skipped') counts.skipped += 1;
-      else if (row.status === 'failed') counts.failed += 1;
-      else if (row.status === 'cancelled') counts.cancelled += 1;
-      else if (['pending', 'ready_to_send', 'awaiting_approval'].includes(row.status)) counts.queued += 1;
+  let deliveryCounts = await fetchDeliveryCountsFromDatabase(businessId);
+  if (!deliveryCounts) {
+    // The database function is not installed yet: count every queued message here, 1000 at a time.
+    deliveryCounts = new Map();
+    const pageSize = 1000;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data: queueRows, error: queueError } = await supabase
+        .from('follow_up_queue')
+        .select('campaign_id, status')
+        .eq('business_id', businessId)
+        .not('campaign_id', 'is', null)
+        .order('campaign_id', { ascending: true })
+        .order('status', { ascending: true })
+        .range(offset, offset + pageSize - 1);
+      if (queueError) throw queueError;
+      for (const row of queueRows || []) addDelivery(deliveryCounts, row.campaign_id, row.status, 1);
+      if (!queueRows || queueRows.length < pageSize) break;
     }
-    if (!queueRows || queueRows.length < pageSize) break;
   }
 
   const { data: allSteps, error: stepsError } = await supabase

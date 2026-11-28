@@ -52,6 +52,12 @@ export default function LeadBrief({ lead, onAnalyze, analysisState }) {
           <p className="text-[12.5px] leading-relaxed text-slate-700">{standing.join(' \u00b7 ')}</p>
         </Block>
 
+        {lead.detailsLoaded === false && (
+          <p className="flex items-center gap-1.5 text-[11.5px] text-slate-400" role="status">
+            <LoaderCircle size={12} className="animate-spin" aria-hidden="true" /> Loading the rest of the notes...
+          </p>
+        )}
+
         {products.length > 0 && (
           <Block icon={ShoppingBag} title="Interested in">
             <div className="flex flex-wrap gap-1.5">

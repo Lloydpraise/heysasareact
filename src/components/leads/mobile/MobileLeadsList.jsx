@@ -28,6 +28,10 @@ import { getWhatsAppSessionDisplayName } from '../../../utils/leadHelpers';
 // from LeadsPage, so behaviour matches desktop exactly.
 export default function MobileLeadsList({
   leads,
+  totalLeads = null,         // every lead of the business (paged mode: from the database's counts)
+  matchTotal = null,         // how many match the current search/filter (paged mode)
+  sessionCounts = null,      // leads per WhatsApp number (paged mode)
+  remote = null,             // { hasMore, loading, loadMore } when the list loads from the database a page at a time
   filteredLeads,
   paginationResetKey,
   stats,
@@ -87,7 +91,9 @@ export default function MobileLeadsList({
     hasMore,
     scrollRootRef,
     sentinelRef,
-  } = useLeadListPagination(filteredLeads, paginationResetKey);
+  } = useLeadListPagination(filteredLeads, paginationResetKey, remote);
+  const allCount = totalLeads ?? leads.length;
+  const shownTotal = matchTotal ?? filteredLeads.length;
 
   const activeFilterCount = (stateFilter !== 'all' ? 1 : 0) + (typeFilter !== 'all' ? 1 : 0) + (instanceFilter !== 'all' ? 1 : 0) + (adFilter !== 'all' ? 1 : 0);
   const selectedCount = selectedIds.size;
@@ -142,7 +148,7 @@ export default function MobileLeadsList({
                 <div className="min-w-0">
                   <h1 className="text-[24px] font-extrabold leading-tight tracking-tight text-slate-900">Leads</h1>
                   <p className="truncate text-[12.5px] text-slate-500">
-                    {loading ? 'Loading...' : activeFilterCount || searchQuery ? `${filteredLeads.length} of ${leads.length} leads` : `${leads.length} lead${leads.length === 1 ? '' : 's'}`}
+                    {loading ? 'Loading...' : activeFilterCount || searchQuery ? `${shownTotal} of ${allCount} leads` : `${allCount} lead${allCount === 1 ? '' : 's'}`}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
@@ -294,11 +300,11 @@ export default function MobileLeadsList({
             </div>
           ))}
         </div>
-        {filteredLeads.length > 15 && (
+        {shownTotal > 15 && (
           <div ref={sentinelRef} className="py-3 text-center text-[12px] font-medium text-slate-400" role="status">
             {hasMore
-              ? `Showing ${visibleLeads.length} of ${filteredLeads.length} leads`
-              : `All ${filteredLeads.length} leads loaded`}
+              ? `Showing ${visibleLeads.length} of ${shownTotal} leads`
+              : `All ${shownTotal} leads loaded`}
           </div>
         )}
       </div>
@@ -361,7 +367,7 @@ export default function MobileLeadsList({
           <>
             <p className="mb-2 mt-5 px-1 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">Filter by WhatsApp connection</p>
             <div className="flex flex-wrap gap-2">
-              <InboxPill active={instanceFilter === 'all'} label="All" count={leads.length} onClick={() => onInstanceFilter('all')} />
+              <InboxPill active={instanceFilter === 'all'} label="All" count={allCount} onClick={() => onInstanceFilter('all')} />
               {connectedInstances.map((session) => (
                 <InboxPill
                   key={session.id}
@@ -369,7 +375,7 @@ export default function MobileLeadsList({
                   label={getWhatsAppSessionDisplayName(session)}
                   detail={session.label && session.phone_number && session.label !== session.phone_number ? session.phone_number : null}
                   title={[session.label, session.phone_number, session.instance_name].filter(Boolean).join(' · ')}
-                  count={leads.filter((lead) => (lead.whatsappSessionIds || []).includes(session.id)).length}
+                  count={sessionCounts ? (sessionCounts[session.id] || 0) : leads.filter((lead) => (lead.whatsappSessionIds || []).includes(session.id)).length}
                   onClick={() => onInstanceFilter(session.id)}
                 />
               ))}
