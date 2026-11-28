@@ -31,10 +31,11 @@ export async function findOrCreateContacts(businessId, rows, { select = '*' } = 
 
   const toInsert = [...keys.filter((key) => !existingByKey.has(key)).map((key) => firstByKey.get(key)), ...noKey];
   let created = [];
-  if (toInsert.length) {
-    const { data, error } = await supabase.from('contacts').insert(toInsert).select(select === '*' ? '*' : `${select}, phone_key`);
+  // In chunks: one 20,000-row insert can run past the signed-in user's statement timeout.
+  for (let i = 0; i < toInsert.length; i += 1000) {
+    const { data, error } = await supabase.from('contacts').insert(toInsert.slice(i, i + 1000)).select(select === '*' ? '*' : `${select}, phone_key`);
     if (error) throw error;
-    created = data || [];
+    created.push(...(data || []));
   }
   const createdByKey = new Map(created.filter((c) => c.phone_key).map((c) => [c.phone_key, c]));
   return [
