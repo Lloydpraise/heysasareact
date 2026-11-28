@@ -4,6 +4,7 @@ import { fetchWhatsAppSessions } from './businessService';
 import { fetchManualListLeadIds, fetchLeadCampaignEnrollment, fetchRecentCampaignResponderMap } from './listsCampaignsService';
 import { hasUnrepliedCustomerMessage } from '../utils/leadHelpers';
 import { whatsappFetch } from './whatsappApi';
+import { fetchLeadOpenBundle } from './leadBundle';
 import { findOrCreateContacts } from './contactImport';
 
 const BACKEND_API_URL = (import.meta.env.VITE_BACKEND_API_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -1222,15 +1223,33 @@ const LEAD_DETAIL_KEYS = ['context_summary', 'lead_summary', 'intent_evidence', 
 async function fetchLeadDetails(leadId, businessId) {
   if (!supabase || !leadId) return null;
   const id = getBusinessId(businessId);
-  const [summary, contact, enrollment] = await Promise.all([
-    supabase.from('v_lead_summary')
-      .select('id, context_summary, ad_body, psychology, vibe_check, next_action_plan, cart_state, trust_markers, competitor_mentions, objection_tags, pre_purchase_questions')
-      .eq('id', leadId).maybeSingle(),
-    supabase.from('contacts').select('id, added_date, intent_evidence, lead_summary').eq('id', leadId).maybeSingle(),
-    id ? fetchLeadCampaignEnrollment(id, leadId).catch(() => null) : Promise.resolve(null),
-  ]);
-  if (summary.error) throw summary.error;
-  if (contact.error) throw contact.error;
+  // One database call for the notes and everything else the opened lead shows (the activity panel shares it).
+  const bundle = id ? await fetchLeadOpenBundle(id, leadId).catch(() => null) : null;
+  let summary; let contact; let enrollment;
+  if (bundle) {
+    summary = { data: bundle.summary || {} };
+    contact = { data: bundle.contact || {} };
+    const active = (bundle.enrollments || []).find((row) => ['pending', 'active'].includes(row.status));
+    const campaign = active && (bundle.campaigns || []).find((row) => row.campaign_id === active.campaign_id);
+    enrollment = campaign ? {
+      campaignId: campaign.campaign_id,
+      campaignName: campaign.name,
+      status: active.status,
+      currentStep: active.current_step ?? 0,
+      lastMessage: bundle.last_sent?.final_message || null,
+      lastSentAt: bundle.last_sent?.processed_at || null,
+    } : null;
+  } else {
+    [summary, contact, enrollment] = await Promise.all([
+      supabase.from('v_lead_summary')
+        .select('id, context_summary, ad_body, psychology, vibe_check, next_action_plan, cart_state, trust_markers, competitor_mentions, objection_tags, pre_purchase_questions')
+        .eq('id', leadId).maybeSingle(),
+      supabase.from('contacts').select('id, added_date, intent_evidence, lead_summary').eq('id', leadId).maybeSingle(),
+      id ? fetchLeadCampaignEnrollment(id, leadId).catch(() => null) : Promise.resolve(null),
+    ]);
+    if (summary.error) throw summary.error;
+    if (contact.error) throw contact.error;
+  }
   const merged = normalizeLead({ ...(summary.data || {}), ...(contact.data || {}) });
   const patch = { detailsLoaded: true };
   for (const key of LEAD_DETAIL_KEYS) patch[key] = merged[key];
