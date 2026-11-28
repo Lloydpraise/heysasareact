@@ -134,7 +134,7 @@ export async function fetchLists(businessId) {
       totalContacts: memberCount,
       memberCount,
       sendableCount,
-      estPipelineValue: row.est_pipeline_value,
+      estPipelineValue: Number(row.est_pipeline_value) || 0,   // null for an empty list used to crash the Lists page
       breakdown: {
         ready: row.ready_count,
         in_campaign: row.in_campaign_count,
