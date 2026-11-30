@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchHomeResults } from '../services/homeResultsService';
 import { computeOverview } from '../utils/overviewMetrics';
+import { useMessageMetrics } from './useMessageMetrics';
 import { resolvePeriod } from '../utils/analyticsPeriods';
 import { friendlyError } from '../lib/friendlyError';
 
@@ -43,13 +44,14 @@ export function useHomeResults(businessId) {
   const error = current.error;
 
   const period = useMemo(() => resolvePeriod(periodId), [periodId]);
+  const { metrics, error: metricsError } = useMessageMetrics(businessId, raw, period);
   const overview = useMemo(() => {
-    if (!raw) return null;
+    if (!raw || metrics === null) return null;    // null: the database is still counting this period
     return computeOverview({
       leads: raw.leads, messages: raw.messages, wins: raw.wins, products: raw.products,
-      config: raw.funnelConfig, period,
+      config: raw.funnelConfig, period, messageMetrics: metrics,
     });
-  }, [raw, period]);
+  }, [raw, period, metrics]);
 
-  return { raw, overview, period, periodId, setPeriodId, loading: !raw && !error, error };
+  return { raw, overview, period, periodId, setPeriodId, loading: (!raw || (raw.rollup && !overview)) && !error && !metricsError, error: error || metricsError };
 }

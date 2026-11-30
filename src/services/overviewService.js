@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { fetchOverviewInputs } from './overviewRollups';
 import { normalizeFunnel } from '../utils/overviewMetrics';
 
 // Everything the period-aware Overview needs, fetched once. All maths happens in the browser
@@ -47,6 +48,13 @@ export async function saveFunnelConfig(businessId, stages) {
 
 export async function fetchOverviewData(businessId) {
   if (!supabase) throw new Error('Supabase is not configured.');
+
+  // The database does the counting: one call for the leads, wins and products, then one small call per period.
+  const rolled = await fetchOverviewInputs(businessId, MESSAGE_WINDOW_DAYS).catch(() => null);
+  if (rolled) {
+    const funnel = await fetchFunnelConfig(businessId);
+    return { ...rolled, messages: [], rollup: true, days: MESSAGE_WINDOW_DAYS, funnelConfig: funnel.stages, funnelSavedIn: funnel.saved };
+  }
 
   const since = new Date(Date.now() - MESSAGE_WINDOW_DAYS * 24 * 3600 * 1000).toISOString();
 
