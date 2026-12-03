@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ListChecks, LoaderCircle, Plus, X } from 'lucide-react';
 import { getLeadDisplayName } from '../../../utils/leadHelpers';
 import { fetchManualLists } from '../../../services/leadWorkspaceService';
+import { friendlyError } from '../../../lib/friendlyError';
 
 // Add one lead (or a selection) to a list you already have, or start a new one. Replaces the old box that
 // could only ever create a brand new list.
@@ -23,7 +24,7 @@ function AddLeadsToListBody({ leads, businessId, onClose, onConfirm }) {
     let cancelled = false;
     fetchManualLists(businessId)
       .then((rows) => { if (!cancelled) setLists(rows); })
-      .catch((loadError) => { if (!cancelled) { setLists([]); setError(loadError.message || 'Could not load your lists.'); } })
+      .catch((loadError) => { if (!cancelled) { setLists([]); setError(friendlyError(loadError, 'Could not load your lists.')); } })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [businessId]);
@@ -39,7 +40,7 @@ function AddLeadsToListBody({ leads, businessId, onClose, onConfirm }) {
     try {
       await onConfirm({ listId: selectedId || null, newListName: selectedId ? null : newName.trim() });
     } catch (saveError) {
-      setError(saveError.message || 'Could not add to the list.');
+      setError(friendlyError(saveError, 'Could not add to the list.'));
     } finally {
       setSaving(false);
     }

@@ -5,6 +5,7 @@ import { useToast } from '../../hooks/useToast';
 import { Toast } from '../preferences/shared/Toast';
 import { inputClass } from '../products/shared';
 import { accountDisplayName, fetchTeam, formatAccountPhone, inviteTeamMember, removeTeamMember, updateTeamMember } from '../../services/accountsService';
+import { friendlyError } from '../../lib/friendlyError';
 
 const ROLE_TEXT = {
   owner: 'Owner. Manages everything.',
@@ -56,7 +57,7 @@ function InviteForm({ accounts, isOwner, businessId, onInvited, notify }) {
       setForm({ email: '', name: '', role: 'member', accountIds: [] });
       onInvited();
     } catch (inviteError) {
-      setError(inviteError.message || 'Could not send the invite.');
+      setError(friendlyError(inviteError, 'Could not send the invite.'));
     } finally {
       setSaving(false);
     }
@@ -96,7 +97,7 @@ function InviteForm({ accounts, isOwner, businessId, onInvited, notify }) {
           <p className="text-xs font-semibold text-slate-700">Invite ready. Send this link to them (WhatsApp, email or SMS):</p>
           <div className="mt-2 flex items-center gap-2">
             <input readOnly value={link} onFocus={(event) => event.target.select()} className={`${inputClass} text-xs`} aria-label="Invite link" />
-            <button type="button" onClick={() => copyText(link).then(() => notify('Link copied.')).catch((copyError) => notify(copyError.message, 'error'))} className="flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"><Copy className="h-3.5 w-3.5" />Copy</button>
+            <button type="button" onClick={() => copyText(link).then(() => notify('Link copied.')).catch((copyError) => notify(friendlyError(copyError), 'error'))} className="flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"><Copy className="h-3.5 w-3.5" />Copy</button>
           </div>
         </div>
       )}
@@ -120,7 +121,7 @@ function PersonRow({ person, accounts, isOwner, businessId, onChanged, notify })
       setEditing(false);
       onChanged();
     } catch (error) {
-      notify(error.message || 'Could not save.', 'error');
+      notify(friendlyError(error, 'Could not save.'), 'error');
     } finally {
       setBusy(false);
     }
@@ -134,7 +135,7 @@ function PersonRow({ person, accounts, isOwner, businessId, onChanged, notify })
       notify('Removed.');
       onChanged();
     } catch (error) {
-      notify(error.message || 'Could not remove.', 'error');
+      notify(friendlyError(error, 'Could not remove.'), 'error');
       setBusy(false);
     }
   };
@@ -156,7 +157,7 @@ function PersonRow({ person, accounts, isOwner, businessId, onChanged, notify })
         {canManage && !editing && (
           <div className="flex items-center gap-1.5">
             {person.invite_link && (
-              <button type="button" onClick={() => copyText(person.invite_link).then(() => notify('Invite link copied.')).catch((error) => notify(error.message, 'error'))} className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"><Copy className="h-3.5 w-3.5" />Copy invite</button>
+              <button type="button" onClick={() => copyText(person.invite_link).then(() => notify('Invite link copied.')).catch((error) => notify(friendlyError(error), 'error'))} className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"><Copy className="h-3.5 w-3.5" />Copy invite</button>
             )}
             <button type="button" onClick={() => setEditing(true)} className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Change access</button>
             <button type="button" onClick={remove} disabled={busy} aria-label="Remove from team" className="flex h-8 w-8 items-center justify-center rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"><Trash2 className="h-4 w-4" /></button>
@@ -200,7 +201,7 @@ export default function TeamPage() {
       setTeam({ owner: result.owner || null, members: result.members || [] });
       setError('');
     } catch (loadError) {
-      setError(loadError.message || 'Could not load the team.');
+      setError(friendlyError(loadError, 'Could not load the team.'));
     } finally {
       setLoading(false);
     }

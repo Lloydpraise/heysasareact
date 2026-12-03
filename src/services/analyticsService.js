@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { fetchAnalyticsDashboard } from './overviewRollups';
 
 // ─────────────────────────────────────────────────────────────────────────
 // Real, live analyticsService.js — replaces the mockDashboardData stub.
@@ -359,11 +360,77 @@ async function getFollowupStepPerformance(businessId) {
 
   const counts = {};
   for (const row of data) {
-    const step = row.follow_up_number;
+    const step = Number(row.follow_up_number);
+    if (!Number.isFinite(step) || step < 1) continue;   // rows with no step number would show as "Step null"
     counts[step] = counts[step] || { step, name: labelize(row.touchpoint_type) || `Step ${step}`, replies: 0, conversions: 0, queued: 0 };
     counts[step].queued++;
   }
   return Object.values(counts).sort((a, b) => a.step - b.step);
+}
+
+// ── The same figures, counted by the database (analytics_dashboard) instead of downloading every lead and message.
+// Only the small, already-compact sources (response times, ad leaderboard) are still read separately.
+function shapeFromDatabase(n, responseData, adLeaderboard) {
+  const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const business = Number(n.business) || 0;
+  const totalObjections = (n.objections || []).reduce((sum, o) => sum + Number(o.count), 0);
+  const maxQ = Number(n.questions?.[0]?.count) || 1;
+  const activityByDay = Array.from({ length: 7 }, () => Array(24).fill(0));
+  for (const cell of n.grid || []) activityByDay[cell.row][cell.hour] = Number(cell.count);
+  const askedConsent = Number(n.askedConsent) || 0;
+  return {
+    funnel: [
+      { stage: 'Total contacts', count: Number(n.total) },
+      { stage: 'Business leads', count: business },
+      { stage: 'Replied', count: Number(n.replied) },
+      { stage: 'Showed interest', count: Number(n.showedInterest) },
+      { stage: 'Converted', count: Number(n.converted) },
+    ],
+    weeklyTrend: n.weeklyTrend || [],
+    stateBreakdown: (n.states || []).map((row) => ({ label: labelize(String(row.state)), count: Number(row.count) })),
+    topQuestions: (n.questions || []).map((q) => ({ question: q.question, count: Number(q.count), pct: Math.round((Number(q.count) / maxQ) * 100) })),
+    competitorMentions: (n.competitors || []).map((c) => ({ name: c.name, count: Number(c.count) })),
+    objections: (n.objections || []).map((o) => ({
+      label: labelize(o.label), count: Number(o.count),
+      pct: totalObjections ? Math.round((Number(o.count) / totalObjections) * 100) : 0,
+      color: OBJECTION_COLORS[o.label] || '#94a3b8',
+    })),
+    sentimentTrend: (n.sentiment || []).map((row, i) => ({ week: `W${i + 1}`, score: Number(row.score) })),
+    adLeaderboard,
+    productDemand: (n.demand || []).map((d) => ({ label: labelize(d.label), count: Number(d.count) })),
+    productCombos: (n.combos || []).map((c) => ({ a: labelize(c.a), b: labelize(c.b), count: Number(c.count) })),
+    activityByDay,
+    intentPeakHour: n.peakHour ?? null,
+    intentPeakDay: n.peakDay == null ? null : DOW[n.peakDay],
+    leadResponseDist: responseData?.dist || [],
+    convHealth: {
+      avg_reply_time_min: responseData?.avgReplyTimeMin ?? null,
+      open_unread: Number(n.openUnread) || 0,
+      pct_ai_managed: null, // TODO: needs conversations.ai_enabled joined per business lead — not wired yet
+      pct_gone_cold: business ? Math.round((Number(n.goneCold) / business) * 100) : 0,
+      pct_never_replied: business ? Math.round(((business - Number(n.replied)) / business) * 100) : 0,
+      opt_out_count: Number(n.optOut) || 0,
+    },
+    readReceipts: n.readReceipts,
+    deliveryFailures: Number(n.deliveryFailures) || 0,
+    humanVsAiClose: { ai: Number(n.closes?.ai) || 0, human: Number(n.closes?.human) || 0 },
+    followupStepConversion: (n.steps || []).map((row) => ({ step: Number(row.step), name: labelize(row.touchpoint_type) || `Step ${row.step}`, replies: 0, conversions: 0, queued: Number(row.queued) })),
+    voiceNoteLeads: Number(n.voiceNoteLeads) || 0,
+    mediaLeads: Number(n.mediaLeads) || 0,
+    reactionCount: Number(n.reactionCount) || 0,
+    consentAcceptRate: askedConsent ? Math.round((Number(n.optedIn) / askedConsent) * 100) : 0,
+  };
+}
+
+async function getDashboardFromDatabase(businessId) {
+  const timezone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return 'UTC'; } })();
+  const counted = await fetchAnalyticsDashboard(businessId, timezone);
+  if (!counted) return null;
+  const [responseData, adLeaderboard] = await Promise.all([
+    getResponseDistribution(businessId).catch(() => undefined),
+    getAdLeaderboard(businessId).catch(() => []),
+  ]);
+  return shapeFromDatabase(counted, responseData, adLeaderboard);
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -374,6 +441,9 @@ export const getDashboardMetrics = async (businessId) => {
   }
 
   try {
+    const fromDatabase = await getDashboardFromDatabase(businessId).catch((error) => { reportMetricError('database summary', error); return null; });
+    if (fromDatabase) return fromDatabase;
+
     const leadMetrics = await getLeadBasedMetrics(businessId);
     if (!leadMetrics) return null;
 

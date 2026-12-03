@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchLeadWorkspace } from '../services/leadWorkspaceService';
+import { friendlyError } from '../lib/friendlyError';
 
 const EMPTY = { lists: [], followups: [], calls: [], tasks: [], meetings: [], events: [], problems: [] };
 
@@ -17,7 +18,7 @@ export function useLeadWorkspace(businessId, lead, refreshKey = 0) {
     let cancelled = false;
     fetchLeadWorkspace(businessId, lead)
       .then((data) => { if (!cancelled) setState({ leadId, data, error: null }); })
-      .catch((error) => { if (!cancelled) setState({ leadId, data: EMPTY, error: error.message || 'Could not load this lead’s activity.' }); });
+      .catch((error) => { if (!cancelled) setState({ leadId, data: EMPTY, error: friendlyError(error, 'Could not load this lead’s activity.') }); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [businessId, leadId, signature, refreshKey, reloadTick]);

@@ -6,7 +6,9 @@ import {
   fetchSendEventHistory,
   EVENT_TYPE_LABELS,
 } from '../../../../services/listsCampaignsService';
+import { throttledRefresh } from '../../../../lib/throttledRefresh';
 import { getSettings } from '../../../../services/settingsService';
+import { friendlyError } from '../../../../lib/friendlyError';
 
 const STATUS_STYLES = {
   sent: { label: 'Sent', className: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: CheckCircle2 },
@@ -83,7 +85,7 @@ export default function CampaignActivityLog({ businessId, campaignId = null, onC
       const events = await fetchSendEventHistory(businessId, entry.id);
       setHistoryById((prev) => ({ ...prev, [entry.id]: { events } }));
     } catch (err) {
-      setHistoryById((prev) => ({ ...prev, [entry.id]: { error: err.message || 'Could not load attempt history.' } }));
+      setHistoryById((prev) => ({ ...prev, [entry.id]: { error: friendlyError(err, 'Could not load attempt history.') } }));
     } finally {
       setHistoryLoadingId(null);
     }
@@ -115,7 +117,7 @@ export default function CampaignActivityLog({ businessId, campaignId = null, onC
       setEntries(rows);
       setError('');
     } catch (err) {
-      setError(err.message || 'Could not load activity.');
+      setError(friendlyError(err, 'Could not load activity.'));
     } finally {
       setLoading(false);
     }
@@ -130,8 +132,9 @@ export default function CampaignActivityLog({ businessId, campaignId = null, onC
     // rather than trying to hand-patch the payload shape (it doesn't
     // include the joined campaign/contact names we display, and a
     // follow_up_send_events insert doesn't carry the queue row at all).
-    const unsubscribe = subscribeToCampaignActivity(businessId, () => load());
-    return unsubscribe;
+    const refresh = throttledRefresh(() => load(), 10_000);
+    const unsubscribe = subscribeToCampaignActivity(businessId, refresh);
+    return () => { refresh.cancel(); unsubscribe(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [businessId, campaignId]);
 

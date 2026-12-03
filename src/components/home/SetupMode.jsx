@@ -17,6 +17,7 @@ import ConfirmBeat from './onboarding/ConfirmBeat';
 import CrewBeat from './onboarding/CrewBeat';
 import LiveBeat from './onboarding/LiveBeat';
 import { useOnboardingWin } from './onboarding/useOnboardingWin';
+import { friendlyError } from '../../lib/friendlyError';
 
 // Day one is a short film, not a form. Welcome, connect, wake it up, then six beats while the analysis runs quietly
 // behind them: the x-ray, the first win, you against your competitors, a one-tap check, your AI sales force, and the
@@ -61,7 +62,7 @@ export default function SetupMode({ businessId, status, refresh, sessions, refre
     setError('');
     setStarting(true);
     try { await startSetup(businessId); await refresh(); }
-    catch (e) { setError(e.message); }
+    catch (e) { setError(friendlyError(e)); }
     finally { setStarting(false); }
   };
   // The chat history is pulled from WhatsApp first; the setup runner starts once it has landed.
@@ -108,7 +109,7 @@ export default function SetupMode({ businessId, status, refresh, sessions, refre
       if (products?.length) answers.products = { approve: products.filter((p) => !crossed.includes(p.id)).map((p) => p.id), dismiss: crossed };
       await saveSetupAnswers(businessId, answers);
       next();
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(friendlyError(e)); }
     finally { setSaving(false); }
   };
 
@@ -120,7 +121,7 @@ export default function SetupMode({ businessId, status, refresh, sessions, refre
         if (result.warnings?.includes('subscription_inactive')) setCrewNote('Your plan is not active yet, so nothing is sent until it is.');
       }
       next();
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(friendlyError(e)); }
     finally { setCrewBusy(false); }
   };
 

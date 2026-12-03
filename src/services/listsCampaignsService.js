@@ -5,6 +5,56 @@ import { parseDateTimeLocalInTimeZone } from '../utils/businessTime';
 import { fetchWhatsAppSessions } from './businessService';
 import { findOrCreateContacts } from './contactImport';
 
+// ── Big lists ────────────────────────────────────────────────────────────────
+// Supabase returns at most 1,000 rows per request (silently), and an .in('id', [...]) filter with more than a few
+// hundred ids makes the request URL too long for the API gateway. Both broke campaigns at about 1,000 people
+// (heysasa-backend/loadtest/dashboard-load.js): a 1,500-person list showed and enrolled 1,000, and from ~900 people the
+// launch failed outright with "Request-URI Too Large". Reads are paged, id filters and writes are chunked.
+const PAGE_ROWS = 1000;
+const IN_CHUNK = 200;
+const WRITE_CHUNK = 500;
+
+const chunk = (items, size) => {
+  const out = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+};
+
+// makeQuery() must return a fresh, ordered query on every call.
+async function fetchAllRows(makeQuery) {
+  const rows = [];
+  for (let from = 0; ; from += PAGE_ROWS) {
+    const { data, error } = await makeQuery().range(from, from + PAGE_ROWS - 1);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < PAGE_ROWS) return rows;
+  }
+}
+
+// Runs makeQuery(idsChunk) for each chunk of ids and returns all rows.
+async function fetchByIds(ids, makeQuery) {
+  const rows = [];
+  for (const part of chunk(ids, IN_CHUNK)) {
+    const { data, error } = await makeQuery(part);
+    if (error) throw error;
+    rows.push(...(data || []));
+  }
+  return rows;
+}
+
+async function insertInChunks(table, rows) {
+  for (const part of chunk(rows, WRITE_CHUNK)) {
+    const { error } = await supabase.from(table).insert(part);
+    if (error) throw error;
+  }
+}
+
+const listMemberLeadIds = async (listIds) => [...new Set((await fetchAllRows(() => supabase
+  .from('list_members')
+  .select('lead_id')
+  .in('list_id', listIds)
+  .order('lead_id', { ascending: true }))).map((member) => member.lead_id).filter(Boolean))];
+
 // ============================================================
 // Module A — Automation Rules
 // ============================================================
@@ -84,7 +134,7 @@ export async function fetchLists(businessId) {
       totalContacts: memberCount,
       memberCount,
       sendableCount,
-      estPipelineValue: row.est_pipeline_value,
+      estPipelineValue: Number(row.est_pipeline_value) || 0,   // null for an empty list used to crash the Lists page
       breakdown: {
         ready: row.ready_count,
         in_campaign: row.in_campaign_count,
@@ -118,24 +168,34 @@ export async function fetchListContacts(businessId, listId) {
   if (listError) throw listError;
   if (!list) return [];
 
-  const { data: memberships, error: membershipsError } = await supabase
-    .from('list_members')
-    .select('lead_id')
-    .eq('list_id', listId);
-  if (membershipsError) throw membershipsError;
-
-  const contactIds = [...new Set((memberships || []).map((member) => member.lead_id).filter(Boolean))];
+  const contactIds = await listMemberLeadIds([listId]);
   if (!contactIds.length) return [];
 
-  const { data: contacts, error: contactsError } = await supabase
+  const contacts = await fetchByIds(contactIds, (ids) => supabase
     .from('contacts')
     .select('id, name, phone, follow_up_opted_in, do_not_contact, presence_status')
     .eq('business_id', businessId)
-    .in('id', contactIds);
-  if (contactsError) throw contactsError;
+    .in('id', ids));
 
   const contactById = new Map((contacts || []).map((contact) => [contact.id, contact]));
   return contactIds.map((contactId) => contactById.get(contactId)).filter(Boolean);
+}
+
+// The people in a list, one page at a time (with search): a list can hold thousands, and the screen shows 50.
+// Returns { contacts, total }. Falls back to loading the list and slicing it when the database function is missing.
+export async function fetchListContactsPage(businessId, listId, { search = '', limit = 50, offset = 0 } = {}) {
+  if (!supabase || !businessId || !listId) return { contacts: [], total: 0 };
+  const { data, error } = await supabase.rpc('list_contacts_page', {
+    p_business_id: businessId, p_list_id: String(listId), p_search: search.trim() || null, p_limit: limit, p_offset: offset,
+  });
+  if (error) {
+    if (!/PGRST202|42883|could not find the function/i.test(`${error.code || ''} ${error.message || ''}`)) throw error;
+    const all = await fetchListContacts(businessId, listId);
+    const q = search.trim().toLowerCase();
+    const matching = q ? all.filter((c) => String(c.name || '').toLowerCase().includes(q) || String(c.phone || '').includes(q)) : all;
+    return { contacts: matching.slice(offset, offset + limit), total: matching.length };
+  }
+  return { contacts: data?.rows || [], total: Number(data?.total) || 0 };
 }
 
 export async function fetchManualListLeadIds(businessId) {
@@ -149,21 +209,14 @@ export async function fetchManualListLeadIds(businessId) {
   const listIds = (lists || []).map((list) => list.id).filter(Boolean);
   if (!listIds.length) return new Set();
 
-  const { data: memberships, error: membershipsError } = await supabase
-    .from('list_members')
-    .select('lead_id')
-    .in('list_id', listIds);
-  if (membershipsError) throw membershipsError;
-
-  const memberIds = [...new Set((memberships || []).map((member) => member.lead_id).filter(Boolean))];
+  const memberIds = await listMemberLeadIds(listIds);
   if (!memberIds.length) return new Set();
 
-  const { data: conversations, error: conversationsError } = await supabase
+  const conversations = await fetchByIds(memberIds, (ids) => supabase
     .from('conversations')
     .select('contact_id')
     .eq('business_id', businessId)
-    .in('contact_id', memberIds);
-  if (conversationsError) throw conversationsError;
+    .in('contact_id', ids));
 
   const chatLeadIds = new Set((conversations || []).map((conversation) => conversation.contact_id).filter(Boolean));
   return new Set(memberIds.filter((leadId) => !chatLeadIds.has(leadId)));
@@ -183,10 +236,7 @@ export async function addExistingLeadsToManualList(businessId, name, leadIds) {
     .single();
   if (listError) throw listError;
 
-  const { error: membershipError } = await supabase
-    .from('list_members')
-    .insert(uniqueLeadIds.map((leadId) => ({ list_id: list.id, lead_id: leadId })));
-  if (membershipError) throw membershipError;
+  await insertInChunks('list_members', uniqueLeadIds.map((leadId) => ({ list_id: list.id, lead_id: leadId })));
 
   return list;
 }
@@ -227,12 +277,7 @@ export async function createManualListWithContacts(businessId, name, contacts) {
     lead_id: contact.id,
   }));
 
-  if (memberships.length) {
-    const { error: membershipError } = await supabase
-      .from('list_members')
-      .insert(memberships);
-    if (membershipError) throw membershipError;
-  }
+  if (memberships.length) await insertInChunks('list_members', memberships);
   return list;
 }
 // ============================================================
@@ -285,7 +330,41 @@ export async function previewCampaignAudience(businessId, listIds) {
   };
 }
 
+function addDelivery(deliveryCounts, campaignId, status, n) {
+  if (!deliveryCounts.has(campaignId)) deliveryCounts.set(campaignId, { sent: 0, skipped: 0, failed: 0, queued: 0, cancelled: 0 });
+  const counts = deliveryCounts.get(campaignId);
+  if (status === 'sent') counts.sent += n;
+  else if (status === 'skipped') counts.skipped += n;
+  else if (status === 'failed') counts.failed += n;
+  else if (status === 'cancelled') counts.cancelled += n;
+  else if (['pending', 'ready_to_send', 'awaiting_approval'].includes(status)) counts.queued += n;
+}
+
+// Sent / skipped / failed / queued per campaign, counted by the database: a handful of rows however many messages
+// were queued. Returns null when the function is not installed yet (supabase/migrations/20261128000000_lazy_loading_functions.sql).
+async function fetchDeliveryCountsFromDatabase(businessId) {
+  const { data, error } = await supabase.rpc('campaign_delivery_counts', { p_business_id: businessId });
+  if (error) {
+    if (/PGRST202|42883|could not find the function/i.test(`${error.code || ''} ${error.message || ''}`)) return null;
+    throw error;
+  }
+  const counts = new Map();
+  for (const row of data || []) addDelivery(counts, row.campaign_id, row.status, Number(row.n) || 0);
+  return counts;
+}
+
+// What the campaigns screen has already loaded, kept per business so coming back to it (another tab, another
+// screen and back) shows it at once. The screen refreshes it quietly when it is old.
+const campaignsCache = new Map();
+export const getCachedCampaigns = (businessId) => campaignsCache.get(businessId) || null;
+
 export async function fetchCampaigns(businessId) {
+  const rows = await loadCampaigns(businessId);
+  campaignsCache.set(businessId, { rows, at: Date.now() });
+  return rows;
+}
+
+async function loadCampaigns(businessId) {
   const { data: campaigns, error } = await supabase
     .from('v_campaign_summary')
     .select('*')
@@ -294,31 +373,24 @@ export async function fetchCampaigns(businessId) {
 
   if (!campaigns?.length) return [];
 
-  const deliveryCounts = new Map();
-  const pageSize = 1000;
-  for (let offset = 0; ; offset += pageSize) {
-    const { data: queueRows, error: queueError } = await supabase
-      .from('follow_up_queue')
-      .select('campaign_id, status')
-      .eq('business_id', businessId)
-      .not('campaign_id', 'is', null)
-      .order('campaign_id', { ascending: true })
-      .order('status', { ascending: true })
-      .range(offset, offset + pageSize - 1);
-    if (queueError) throw queueError;
-
-    for (const row of queueRows || []) {
-      if (!deliveryCounts.has(row.campaign_id)) {
-        deliveryCounts.set(row.campaign_id, { sent: 0, skipped: 0, failed: 0, queued: 0, cancelled: 0 });
-      }
-      const counts = deliveryCounts.get(row.campaign_id);
-      if (row.status === 'sent') counts.sent += 1;
-      else if (row.status === 'skipped') counts.skipped += 1;
-      else if (row.status === 'failed') counts.failed += 1;
-      else if (row.status === 'cancelled') counts.cancelled += 1;
-      else if (['pending', 'ready_to_send', 'awaiting_approval'].includes(row.status)) counts.queued += 1;
+  let deliveryCounts = await fetchDeliveryCountsFromDatabase(businessId);
+  if (!deliveryCounts) {
+    // The database function is not installed yet: count every queued message here, 1000 at a time.
+    deliveryCounts = new Map();
+    const pageSize = 1000;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data: queueRows, error: queueError } = await supabase
+        .from('follow_up_queue')
+        .select('campaign_id, status')
+        .eq('business_id', businessId)
+        .not('campaign_id', 'is', null)
+        .order('campaign_id', { ascending: true })
+        .order('status', { ascending: true })
+        .range(offset, offset + pageSize - 1);
+      if (queueError) throw queueError;
+      for (const row of queueRows || []) addDelivery(deliveryCounts, row.campaign_id, row.status, 1);
+      if (!queueRows || queueRows.length < pageSize) break;
     }
-    if (!queueRows || queueRows.length < pageSize) break;
   }
 
   const { data: allSteps, error: stepsError } = await supabase
@@ -624,14 +696,7 @@ export async function launchCampaign(
   const targetListIds = Array.from(new Set([primaryListId, ...(listIds || [])].filter(Boolean)));
 
   if (targetListIds.length) {
-    const { data: members, error: membersError } = await supabase
-      .from('list_members')
-      .select('lead_id')
-      .in('list_id', targetListIds);
-
-    if (membersError) throw membersError;
-
-    const leadIds = [...new Set((members || []).map((member) => member.lead_id).filter(Boolean))];
+    const leadIds = await listMemberLeadIds(targetListIds);
 
     await syncCampaignEnrollments(campaign.id, businessId, leadIds, firstSendAtIso);
   }
@@ -731,13 +796,7 @@ export async function updateCampaign(
     return { id: campaignId };
   }
 
-  const { data: members, error: membersError } = await supabase
-    .from('list_members')
-    .select('lead_id')
-    .in('list_id', targetListIds);
-  if (membersError) throw membersError;
-
-  const leadIds = [...new Set((members || []).map((member) => member.lead_id).filter(Boolean))];
+  const leadIds = await listMemberLeadIds(targetListIds);
   const firstSendAt = firstMessageSendAt
     ? parseDateTimeLocalInTimeZone(firstMessageSendAt, timezone || 'Africa/Nairobi')
     : new Date();
@@ -780,13 +839,12 @@ async function syncCampaignEnrollments(campaignId, businessId, leadIds, firstSen
   let validLeadIds = candidateLeadIds;
 
   if (candidateLeadIds.length) {
-    const { data: contacts, error: contactsError } = await supabase
+    const contacts = await fetchByIds(candidateLeadIds, (ids) => supabase
       .from('contacts')
       .select('id')
       .eq('business_id', businessId)
-      .in('id', candidateLeadIds);
-    if (contactsError) throw contactsError;
-    validLeadIds = (contacts || []).map((contact) => String(contact.id));
+      .in('id', ids));
+    validLeadIds = contacts.map((contact) => String(contact.id));
   }
 
   const { data: activeCampaigns, error: campaignsError } = await supabase
@@ -800,33 +858,34 @@ async function syncCampaignEnrollments(campaignId, businessId, leadIds, firstSen
   const otherCampaignIds = (activeCampaigns || []).map((campaign) => campaign.id);
   let occupiedLeadIds = new Set();
   if (otherCampaignIds.length) {
-    const { data: occupied, error: occupiedError } = await supabase
+    // Only the leads of this list are looked up (another campaign can hold far more than 1,000 people).
+    const occupied = await fetchByIds(validLeadIds, (ids) => supabase
       .from('campaign_enrollments')
       .select('lead_id')
       .in('campaign_id', otherCampaignIds)
-      .in('status', ['pending', 'active']);
-    if (occupiedError) throw occupiedError;
-    occupiedLeadIds = new Set((occupied || []).map((row) => String(row.lead_id)));
+      .in('lead_id', ids)
+      .in('status', ['pending', 'active']));
+    occupiedLeadIds = new Set(occupied.map((row) => String(row.lead_id)));
   }
 
   const eligibleLeadIds = validLeadIds.filter((leadId) => !occupiedLeadIds.has(leadId));
-  const { data: existing, error: existingError } = await supabase
+  const existing = await fetchAllRows(() => supabase
     .from('campaign_enrollments')
     .select('lead_id, status')
-    .eq('campaign_id', campaignId);
-  if (existingError) throw existingError;
+    .eq('campaign_id', campaignId)
+    .order('lead_id', { ascending: true }));
 
   const activeOrPendingExisting = (existing || []).filter((row) => ['pending', 'active'].includes(row.status));
   const eligibleSet = new Set(eligibleLeadIds);
   const toRemove = activeOrPendingExisting
     .map((row) => row.lead_id)
     .filter((leadId) => !eligibleSet.has(leadId));
-  if (toRemove.length) {
+  for (const part of chunk(toRemove, IN_CHUNK)) {
     const { error: removeError } = await supabase
       .from('campaign_enrollments')
       .delete()
       .eq('campaign_id', campaignId)
-      .in('lead_id', toRemove)
+      .in('lead_id', part)
       .in('status', ['pending', 'active']);
     if (removeError) throw removeError;
   }
@@ -841,12 +900,7 @@ async function syncCampaignEnrollments(campaignId, businessId, leadIds, firstSen
       current_step: 0,
       next_send_at: firstSendAtIso,
     }));
-  if (newEnrollmentRows.length) {
-    const { error: enrollmentError } = await supabase
-      .from('campaign_enrollments')
-      .insert(newEnrollmentRows);
-    if (enrollmentError) throw enrollmentError;
-  }
+  if (newEnrollmentRows.length) await insertInChunks('campaign_enrollments', newEnrollmentRows);
 }
 
 export async function pauseCampaign(campaignId, currentlyActive) {

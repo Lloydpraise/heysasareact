@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { fetchFunnelConfig } from './overviewService';
+import { fetchOverviewInputs } from './overviewRollups';
 
 // Everything Home's results row needs. Same shape and same rules as the Analytics Overview data
 // (services/overviewService.js), but faster to load:
@@ -32,6 +33,11 @@ async function fetchPages(buildQuery) {
 
 export async function fetchHomeResults(businessId, { days = DEFAULT_DAYS } = {}) {
   if (!supabase) throw new Error('Supabase is not configured.');
+  const rolled = await fetchOverviewInputs(businessId, days).catch(() => null);
+  if (rolled) {
+    const funnel = await fetchFunnelConfig(businessId);
+    return { ...rolled, messages: [], rollup: true, days, funnelConfig: funnel.stages, funnelSavedIn: funnel.saved };
+  }
   const since = new Date(Date.now() - days * 24 * 3600 * 1000).toISOString();
 
   const [summary, contacts, messages, conversions, products, biz, funnel] = await Promise.all([

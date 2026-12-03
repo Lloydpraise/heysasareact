@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, X } from 'lucide-react';
+import { friendlyError } from '../../lib/friendlyError';
 
 // Asks for a name and who pays, and states the monthly fee, before creating a new WhatsApp account.
 export default function CreateAccountModal({ monthlyPriceKes = 10000, accountCount = 0, suggestedLabel = '', onClose, onCreate }) {
@@ -17,7 +18,7 @@ export default function CreateAccountModal({ monthlyPriceKes = 10000, accountCou
     try {
       await onCreate({ label: label.trim(), billingMode });
     } catch (createError) {
-      setError(createError.message || 'Could not create the account. Please try again.');
+      setError(friendlyError(createError, 'Could not create the account. Please try again.'));
       setSaving(false);
     }
   };

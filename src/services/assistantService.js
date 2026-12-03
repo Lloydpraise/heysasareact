@@ -56,21 +56,21 @@ export async function streamChat(businessId, payload, onEvent, signal) {
 }
 
 export const listConversations = (businessId, { contextKey, limit = 30 } = {}) =>
-  request(businessId, `/conversations?limit=${limit}${contextKey ? `&context_key=${encodeURIComponent(contextKey)}` : ''}`).then((r) => r.conversations);
+  request(businessId, `/conversations?limit=${limit}${contextKey ? `&context_key=${encodeURIComponent(contextKey)}` : ''}`).then((r) => (Array.isArray(r?.conversations) ? r.conversations : []));
 export const getConversation = (businessId, id) => request(businessId, `/conversations/${id}`);
 export const approveMessage = (businessId, messageId, finalText) => request(businessId, `/messages/${messageId}/approve`, { method: 'POST', body: { final_text: finalText } });
 
-export const listNotes = (businessId) => request(businessId, '/notes').then((r) => r.notes);
+export const listNotes = (businessId) => request(businessId, '/notes').then((r) => (Array.isArray(r?.notes) ? r.notes : []));
 export const addNote = (businessId, text, pinned = false) => request(businessId, '/notes', { method: 'POST', body: { text, pinned } });
 export const updateNote = (businessId, id, patch) => request(businessId, `/notes/${id}`, { method: 'PATCH', body: patch });
 export const deleteNote = (businessId, id) => request(businessId, `/notes/${id}`, { method: 'DELETE' });
 
 export const getPreferences = (businessId) => request(businessId, '/preferences').then((r) => r.preferences);
 export const savePreferences = (businessId, prefs) => request(businessId, '/preferences', { method: 'PUT', body: prefs }).then((r) => r.preferences);
-export const listSkills = (businessId) => request(businessId, '/skills').then((r) => r.skills);
+export const listSkills = (businessId) => request(businessId, '/skills').then((r) => (Array.isArray(r?.skills) ? r.skills : []));
 
 // ── Changes the assistant prepares: approve, say no, undo, the Activity log, and "always allow" ──
-export const fetchPendingActions = (businessId) => request(businessId, '/actions/pending').then((r) => r.actions);
+export const fetchPendingActions = (businessId) => request(businessId, '/actions/pending').then((r) => (Array.isArray(r?.actions) ? r.actions : []));
 export const approveAction = (businessId, id, { alwaysAllow = false } = {}) => request(businessId, `/actions/${id}/approve`, { method: 'POST', body: alwaysAllow ? { always_allow: true } : {} }).then((r) => r.action);
 export const rejectAction = (businessId, id) => request(businessId, `/actions/${id}/reject`, { method: 'POST' }).then((r) => r.action);
 export const undoAction = (businessId, id) => request(businessId, `/actions/${id}/undo`, { method: 'POST' }).then((r) => r.action);
@@ -80,5 +80,5 @@ export const fetchActivity = (businessId, { before, area, limit = 30 } = {}) => 
   if (area) q.set('area', area);
   return request(businessId, `/activity?${q}`);
 };
-export const fetchActionPrefs = (businessId) => request(businessId, '/action-prefs').then((r) => r.actions);
+export const fetchActionPrefs = (businessId) => request(businessId, '/action-prefs').then((r) => (Array.isArray(r?.actions) ? r.actions : []));
 export const setActionPref = (businessId, type, alwaysAllow) => request(businessId, '/action-prefs', { method: 'PUT', body: { type, always_allow: alwaysAllow } });

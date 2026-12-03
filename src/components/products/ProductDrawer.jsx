@@ -5,6 +5,7 @@ import { Toggle } from '../preferences/shared/ui';
 import { CategoryChip, Field, inputClass } from './shared';
 import { fetchMentions } from '../../services/productsService';
 import { confidenceLabel, formatMoney, newProductId, parsePrice, sourceLabel } from '../../utils/productHelpers';
+import { friendlyError } from '../../lib/friendlyError';
 
 const listToText = (list) => (Array.isArray(list) ? list.join('\n') : '');
 const textToList = (text, sep = /\n/) => [...new Set(String(text || '').split(sep).map((s) => s.trim()).filter(Boolean))];
@@ -118,7 +119,7 @@ export default function ProductDrawer({ open = true, product, currency, categori
       await work();
       if (doneMessage) notify(doneMessage);
     } catch (e) {
-      setError(e.message || 'Something went wrong. Try again.');
+      setError(friendlyError(e, 'Something went wrong. Try again.'));
     } finally {
       setBusy(null);
     }
@@ -132,7 +133,7 @@ export default function ProductDrawer({ open = true, product, currency, categori
       for (const file of [...files].slice(0, 6)) added.push(await uploadImage(file, product?.id || draftId));
       setForm((f) => ({ ...f, images: [...f.images, ...added].slice(0, 8) }));
     } catch (e) {
-      setError(e.message);
+      setError(friendlyError(e));
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = '';

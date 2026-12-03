@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchBillingOverview, getTopUpUrl } from '../services/billingService';
+import useRefreshOnFocus from './useRefreshOnFocus';
+import { friendlyError } from '../lib/friendlyError';
 
 const REFRESH_MS = 60_000;
 
@@ -20,7 +22,7 @@ export function useBilling(businessId = null) {
       setError(null);
     } catch (e) {
       console.error('[useBilling] load failed:', e);
-      setError(e.message || 'Could not load billing');
+      setError(friendlyError(e, 'Could not load billing'));
     } finally {
       setLoading(false);
     }
@@ -28,9 +30,8 @@ export function useBilling(businessId = null) {
 
   useEffect(() => {
     load();
-    const t = setInterval(() => load({ silent: true }), REFRESH_MS);
-    return () => clearInterval(t);
   }, [load]);
+  useRefreshOnFocus(() => load({ silent: true }), REFRESH_MS);
 
   const topUpUrl = useMemo(() => getTopUpUrl(businessId), [businessId]);
   const topUp = useCallback(() => {

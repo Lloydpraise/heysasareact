@@ -4,6 +4,7 @@ import { CheckCircle2, Loader2, UserPlus } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
 import { acceptInvite } from '../../services/accountsService';
 import { clearAccountSelection } from '../../lib/accountScope';
+import { friendlyError } from '../../lib/friendlyError';
 
 export const PENDING_INVITE_KEY = 'heysasa:pending_invite';
 
@@ -42,7 +43,7 @@ export default function InvitePage() {
       })
       .catch((error) => {
         forgetInvite();
-        setState({ status: 'failed', message: error.message || 'Could not accept this invite.' });
+        setState({ status: 'failed', message: friendlyError(error, 'Could not accept this invite.') });
       });
   }, [token, user]);
 

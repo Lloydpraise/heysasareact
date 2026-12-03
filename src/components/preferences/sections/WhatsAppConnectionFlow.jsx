@@ -4,6 +4,7 @@ import { whatsappFetch } from '../../../services/whatsappApi';
 import { useAccount } from '../../../context/useAccount';
 import { accountDisplayName, accountStatusLabel, accountStatusTone, formatAccountPhone } from '../../../services/accountsService';
 import PhoneMismatchNotice from '../../accounts/PhoneMismatchNotice';
+import { friendlyError } from '../../../lib/friendlyError';
 
 const INSTANCE_PREFIX = import.meta.env.VITE_EVOLUTION_INSTANCE_NAME || 'business';
 const POLL_INTERVAL = 20000;
@@ -203,7 +204,7 @@ export function WhatsAppConnectionFlow({ open, onClose, onConnected, accountId: 
             const state = await fetchConnectionState(targetInstanceName);
             if (OPEN_STATES.includes(state)) markConnected();
           } catch (error) {
-            setFormError(error.message || 'Could not connect to WhatsApp. Please try again.');
+            setFormError(friendlyError(error, 'Could not connect to WhatsApp. Please try again.'));
             setStatus('failed');
             setStep(3);
             stopPolling();
@@ -218,7 +219,7 @@ export function WhatsAppConnectionFlow({ open, onClose, onConnected, accountId: 
       if (!isAlreadyConnected) {
         pollIntervalRef.current = setInterval(() => {
           fetchConnection('', targetInstanceName).catch((error) => {
-            setFormError(error.message || 'Could not connect to WhatsApp. Please try again.');
+            setFormError(friendlyError(error, 'Could not connect to WhatsApp. Please try again.'));
             setStatus('failed');
             setStep(3);
             stopPolling();
@@ -226,7 +227,7 @@ export function WhatsAppConnectionFlow({ open, onClose, onConnected, accountId: 
         }, POLL_INTERVAL);
       }
     } catch (error) {
-      setFormError(error.message || 'Could not connect to WhatsApp. Please try again.');
+      setFormError(friendlyError(error, 'Could not connect to WhatsApp. Please try again.'));
       setMismatch(error.mismatch || null);
       setStatus('failed');
       setStep(3);
@@ -329,7 +330,7 @@ export function WhatsAppConnectionFlow({ open, onClose, onConnected, accountId: 
       });
       onClose?.();
     } catch (error) {
-      setFormError(error.message || 'Could not save this WhatsApp connection.');
+      setFormError(friendlyError(error, 'Could not save this WhatsApp connection.'));
     } finally {
       setIsLoading(false);
     }

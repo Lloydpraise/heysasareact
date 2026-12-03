@@ -3,6 +3,7 @@ import { Check, Pencil, RefreshCw, Upload, X } from 'lucide-react';
 import {
   KLT, activatePlaybook, approveAllItems, attachItemMedia, fetchPlaybookItems, requestRegenerate, setItemStatus, updateItem,
 } from '../../services/followupAiService';
+import { friendlyError } from '../../lib/friendlyError';
 
 const STATUS_TEXT = {
   draft: ['Not approved yet', 'bg-slate-100 text-slate-600'],
@@ -25,7 +26,7 @@ export default function PlaybookReview({ playbook, businessId, approvalDefault =
     try {
       setItems(await fetchPlaybookItems(playbook.id));
     } catch (e) {
-      setError(e.message || 'Could not load the playbook.');
+      setError(friendlyError(e, 'Could not load the playbook.'));
     } finally {
       setLoading(false);
     }
@@ -41,7 +42,7 @@ export default function PlaybookReview({ playbook, businessId, approvalDefault =
       onChanged?.();
       if (done) setNotice(done(result));
     } catch (e) {
-      setError(e.message || 'Something went wrong.');
+      setError(friendlyError(e, 'Something went wrong.'));
     } finally {
       setBusy(false);
     }

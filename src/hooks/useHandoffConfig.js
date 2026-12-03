@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getHandoffConfig, saveHandoffConfig } from '../services/handoffService';
+import { friendlyError } from '../lib/friendlyError';
 
 const EMPTY = { recipients: [], rules: [], default_to: ['owner'], alert_whatsapp: true };
 
@@ -17,7 +18,7 @@ export function useHandoffConfig(businessId) {
     let cancelled = false;
     getHandoffConfig(businessId)
       .then((r) => { if (cancelled) return; setConfigState(r.config ?? EMPTY); setOwnerPhone(r.owner_phone ?? null); setSuggested(r.suggested ?? []); setError(''); })
-      .catch((e) => { if (!cancelled) setError(e.message); })
+      .catch((e) => { if (!cancelled) setError(friendlyError(e)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [businessId]);

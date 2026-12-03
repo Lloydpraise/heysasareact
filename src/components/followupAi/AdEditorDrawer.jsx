@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Image as ImageIcon, Upload, X } from 'lucide-react';
 import { DATA_ISSUE_TEXT, saveAdEdit, uploadAdImage } from '../../services/followupAiService';
+import { friendlyError } from '../../lib/friendlyError';
 
 // Fix an ad the system read wrongly (or only half): headline, text, and which picture to use.
 // Saving makes the Follow-up AI rewrite the follow-ups that have not started sending.
@@ -43,7 +44,7 @@ export default function AdEditorDrawer({ open, onClose, businessId, ad, playbook
       setImages(result.images);
       setChosen(result.url);
     } catch (e) {
-      setError(e.message || 'Could not upload the picture.');
+      setError(friendlyError(e, 'Could not upload the picture.'));
     } finally {
       setBusy(false);
     }
@@ -61,7 +62,7 @@ export default function AdEditorDrawer({ open, onClose, businessId, ad, playbook
       onSaved?.(saved);
       onClose();
     } catch (e) {
-      setError(e.message || 'Could not save.');
+      setError(friendlyError(e, 'Could not save.'));
     } finally {
       setBusy(false);
     }

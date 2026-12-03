@@ -4,6 +4,7 @@ import { CheckCircle2, ChevronRight, Loader2, LogOut, Moon, Plus, ShieldCheck, S
 import { useAuth } from '../../context/useAuth';
 import { useTheme } from '../../context/useTheme';
 import { getBusinessDisplayName } from '../../utils/businessHelpers';
+import { friendlyError } from '../../lib/friendlyError';
 
 export default function Profile() {
   const { user, signOut, updatePassword, activeBusinessId, getBusinesses, switchBusiness, addBusiness } = useAuth();
@@ -29,7 +30,7 @@ export default function Profile() {
     let mounted = true;
     getBusinesses()
       .then((rows) => { if (mounted) setBusinesses(rows); })
-      .catch((businessError) => { if (mounted) setBusinessesError(businessError.message || 'Could not load businesses.'); })
+      .catch((businessError) => { if (mounted) setBusinessesError(friendlyError(businessError, 'Could not load businesses.')); })
       .finally(() => { if (mounted) setBusinessesLoading(false); });
     return () => { mounted = false; };
   }, [businessesOpen, getBusinesses]);
@@ -50,7 +51,7 @@ export default function Profile() {
     if (password.length < 6) return setError('Password must be at least 6 characters.');
     if (password !== confirmPassword) return setError('Passwords do not match.');
     const { error: updateError } = await updatePassword(password);
-    if (updateError) return setError(updateError.message);
+    if (updateError) return setError(friendlyError(updateError));
     setPassword('');
     setConfirmPassword('');
     setMessage('Password updated successfully.');
@@ -63,7 +64,7 @@ export default function Profile() {
     try {
       await addBusiness(businessForm);
     } catch (businessError) {
-      setError(businessError.message || 'Could not create business.');
+      setError(friendlyError(businessError, 'Could not create business.'));
       setBusinessSaving(false);
     }
   };

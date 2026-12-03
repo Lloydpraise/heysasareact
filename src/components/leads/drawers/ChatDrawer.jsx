@@ -3,6 +3,7 @@ import { History, LoaderCircle, Send, MessageCircle } from 'lucide-react';
 import Drawer from './Drawer';
 import { getLeadDisplayName, readReceiptIcon, timeAgo } from '../../../utils/leadHelpers';
 import leadsService from '../../../services/leadsService';
+import { friendlyError } from '../../../lib/friendlyError';
 
 function mergeMessages(current, incoming) {
   const messagesById = new Map(current.map((message) => [message.id, message]));
@@ -59,7 +60,7 @@ export default function ChatDrawer({ lead, open, onClose, onSend, onMessagesRead
         hydrateMedia(pastMessages);
       })
       .catch((loadError) => {
-        if (mounted) setError(loadError.message || 'Could not load this chat.');
+        if (mounted) setError(friendlyError(loadError, 'Could not load this chat.'));
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -82,7 +83,7 @@ export default function ChatDrawer({ lead, open, onClose, onSend, onMessagesRead
         setTranscript((current) => mergeMessages(current, messages));
         hydrateMedia(messages);
       }).catch((loadError) => {
-        if (mounted) setError(loadError.message || 'Could not refresh this chat.');
+        if (mounted) setError(friendlyError(loadError, 'Could not refresh this chat.'));
       });
     };
 
@@ -135,7 +136,7 @@ export default function ChatDrawer({ lead, open, onClose, onSend, onMessagesRead
       setDraft('');
       onDraftUsed?.();
     } catch (sendError) {
-      setError(sendError.message || 'Could not send this message.');
+      setError(friendlyError(sendError, 'Could not send this message.'));
     } finally {
       setSending(false);
     }
@@ -154,7 +155,7 @@ export default function ChatDrawer({ lead, open, onClose, onSend, onMessagesRead
         return [...messages.values()].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
       });
     } catch (loadError) {
-      setError(loadError.message || 'Could not load past WhatsApp messages.');
+      setError(friendlyError(loadError, 'Could not load past WhatsApp messages.'));
     } finally {
       setLoadingPast(false);
     }

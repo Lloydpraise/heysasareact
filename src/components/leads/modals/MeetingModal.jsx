@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { BellRing, CalendarClock, LoaderCircle, Pencil, X } from 'lucide-react';
 import { getLeadDisplayName } from '../../../utils/leadHelpers';
 import { defaultReminderMessage, MEETING_REMINDER_PLAN, scheduleMeeting } from '../../../services/leadWorkspaceService';
+import { friendlyError } from '../../../lib/friendlyError';
 
 function toLocalInput(date) {
   const pad = (n) => String(n).padStart(2, '0');
@@ -88,7 +89,7 @@ function MeetingModalBody({ lead, businessId, onClose, onSaved }) {
       });
       onSaved?.({ reminders: reminders.length });
     } catch (saveError) {
-      setError(saveError.message || 'Could not book this meeting.');
+      setError(friendlyError(saveError, 'Could not book this meeting.'));
     } finally {
       setSaving(false);
     }

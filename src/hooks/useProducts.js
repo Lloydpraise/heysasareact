@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../services/productsService';
 import { cleanCategory, findMatchingProduct } from '../utils/productHelpers';
+import { friendlyError } from '../lib/friendlyError';
+import { useReloadOnReconnect } from './useRefreshOnFocus';
 
 // Owns the product list for one business plus every action the Products page can take.
 // Changes show instantly; if the save fails the list is reloaded so the screen never lies.
@@ -18,7 +20,7 @@ export function useProducts(businessId) {
       setError(null);
       setProducts(await api.fetchProducts(businessId));
     } catch (e) {
-      setError(e.message || 'Could not load products.');
+      setError(friendlyError(e, 'Could not load products.'));
     } finally {
       setLoading(false);
     }
@@ -29,7 +31,7 @@ export function useProducts(businessId) {
     let live = true;
     api.fetchProducts(businessId)
       .then((rows) => { if (live) { setProducts(rows); setError(null); } })
-      .catch((e) => { if (live) setError(e.message || 'Could not load products.'); })
+      .catch((e) => { if (live) setError(friendlyError(e, 'Could not load products.')); })
       .finally(() => { if (live) setLoading(false); });
     api.fetchBusinessCurrency(businessId).then((c) => { if (live) setCurrency(c); }).catch(() => {});
     return () => { live = false; };
@@ -145,6 +147,8 @@ export function useProducts(businessId) {
     }
     return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, count]) => ({ name, count }));
   }, [products]);
+
+  useReloadOnReconnect(reload);
 
   return {
     products, loading, error, currency, categories, reload,

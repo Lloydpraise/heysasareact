@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import {
   DEFAULT_FUNNEL, QUALITY_OPTIONS, STATE_OPTIONS, STAGE_COLORS, normalizeFunnel,
 } from '../../../utils/overviewMetrics';
+import { friendlyError } from '../../../lib/friendlyError';
 
 function Chip({ active, onClick, children }) {
   return (
@@ -52,7 +53,7 @@ export default function FunnelConfig({ initial, savedIn, onSave, onDone }) {
         onDone?.();
       }
     } catch (err) {
-      setNote(err.message || 'Could not save.');
+      setNote(friendlyError(err, 'Could not save.'));
     } finally {
       setSaving(false);
     }

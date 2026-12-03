@@ -4,6 +4,7 @@ import { fetchWhatsAppSessions } from './businessService';
 import { fetchManualListLeadIds, fetchLeadCampaignEnrollment, fetchRecentCampaignResponderMap } from './listsCampaignsService';
 import { hasUnrepliedCustomerMessage } from '../utils/leadHelpers';
 import { whatsappFetch } from './whatsappApi';
+import { fetchLeadOpenBundle } from './leadBundle';
 import { findOrCreateContacts } from './contactImport';
 
 const BACKEND_API_URL = (import.meta.env.VITE_BACKEND_API_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -214,6 +215,27 @@ async function fetchAllPages(buildQuery, pageSize = 1000) {
   return rows;
 }
 
+// One database call each instead of one request per lead / a scan of every message. Both return null when the
+// function is not installed yet (see supabase/migrations/20261028000000_lead_list_functions.sql), and the caller then
+// falls back to the older, slower queries below.
+async function fetchLeadMessageStats(businessId) {
+  try {
+    return await fetchAllPages(() => supabase.rpc('lead_message_stats', { p_business_id: businessId }).order('contact_id', { ascending: true }));
+  } catch (error) {
+    console.warn('[leadsService] lead_message_stats unavailable, using the slow path:', error.message);
+    return null;
+  }
+}
+
+async function fetchLeadEnrollmentSummaries(businessId) {
+  try {
+    return await fetchAllPages(() => supabase.rpc('lead_campaign_enrollments', { p_business_id: businessId }).order('lead_id', { ascending: true }));
+  } catch (error) {
+    console.warn('[leadsService] lead_campaign_enrollments unavailable, using the slow path:', error.message);
+    return null;
+  }
+}
+
 async function fetchLiveLeads(businessId) {
   const id = getBusinessId(businessId);
   if (!supabase) {
@@ -233,18 +255,35 @@ async function fetchLiveLeads(businessId) {
       .order('id', { ascending: true }));
 
     const manualListLeadIds = await fetchManualListLeadIds(id);
-    const { data: enrolledRows, error: enrolledError } = await supabase
-      .from('campaign_enrollments')
-      .select('lead_id')
-      .in('status', ['pending', 'active']);
-    if (enrolledError) throw enrolledError;
-    const enrolledLeadIds = new Set((enrolledRows || []).map((row) => row.lead_id));
+    let enrolledLeadIds;
+    let enrollmentByLeadId;
+    const enrollmentSummaries = await fetchLeadEnrollmentSummaries(id);
+    if (enrollmentSummaries) {
+      enrolledLeadIds = new Set(enrollmentSummaries.map((row) => row.lead_id));
+      enrollmentByLeadId = new Map(enrollmentSummaries.map((row) => [row.lead_id, {
+        campaignId: row.campaign_id,
+        campaignName: row.campaign_name,
+        status: row.status,
+        currentStep: row.current_step ?? 0,
+        lastMessage: row.last_message || null,
+        lastSentAt: row.last_sent_at || null,
+      }]));
+    } else {
+      const { data: enrolledRows, error: enrolledError } = await supabase
+        .from('campaign_enrollments')
+        .select('lead_id')
+        .in('status', ['pending', 'active']);
+      if (enrolledError) throw enrolledError;
+      enrolledLeadIds = new Set((enrolledRows || []).map((row) => row.lead_id));
+    }
     const leads = (data || []).filter((lead) => !manualListLeadIds.has(lead.id) || enrolledLeadIds.has(lead.id)).map(normalizeLead);
-    const enrolledLeads = await Promise.all(leads.filter((lead) => enrolledLeadIds.has(lead.id)).map(async (lead) => ({
-      id: lead.id,
-      campaignEnrollment: await fetchLeadCampaignEnrollment(id, lead.id),
-    })));
-    const enrollmentByLeadId = new Map(enrolledLeads.map((item) => [item.id, item.campaignEnrollment]).filter((item) => item[1]));
+    if (!enrollmentByLeadId) {
+      const enrolledLeads = await Promise.all(leads.filter((lead) => enrolledLeadIds.has(lead.id)).map(async (lead) => ({
+        id: lead.id,
+        campaignEnrollment: await fetchLeadCampaignEnrollment(id, lead.id),
+      })));
+      enrollmentByLeadId = new Map(enrolledLeads.map((item) => [item.id, item.campaignEnrollment]).filter((item) => item[1]));
+    }
     const leadsWithCampaigns = leads.map((lead) => ({ ...lead, campaignEnrollment: enrollmentByLeadId.get(lead.id) || null }));
     if (!leadsWithCampaigns.length) return leadsWithCampaigns;
 
@@ -257,26 +296,36 @@ async function fetchLiveLeads(businessId) {
     // whether that reply went out from HeySasa or from the phone's own WhatsApp.
     const unansweredByContact = new Map();
     const answeredContacts = new Set();
-    const messages = await fetchAllPages(() => supabase
-      .from('messages')
-      .select('contact_id, direction, created_at')
-      .eq('business_id', id)
-      .order('created_at', { ascending: false }));
-    messages.forEach((message) => {
-      if (!latestMessageDirectionByContact.has(message.contact_id)) {
-        latestMessageDirectionByContact.set(message.contact_id, message.direction);
-      }
-      if (message.direction === 'in' && !lastInboundByContact.has(message.contact_id)) {
-        lastInboundByContact.set(message.contact_id, message.created_at);
-      }
-      if (message.direction === 'out' && !lastOutboundByContact.has(message.contact_id)) {
-        lastOutboundByContact.set(message.contact_id, message.created_at);
-      }
-      if (message.direction === 'out') answeredContacts.add(message.contact_id);
-      else if (message.direction === 'in' && !answeredContacts.has(message.contact_id)) {
-        unansweredByContact.set(message.contact_id, (unansweredByContact.get(message.contact_id) || 0) + 1);
-      }
-    });
+    const messageStats = await fetchLeadMessageStats(id);
+    if (messageStats) {
+      messageStats.forEach((row) => {
+        latestMessageDirectionByContact.set(row.contact_id, row.latest_direction);
+        if (row.last_inbound_at) lastInboundByContact.set(row.contact_id, row.last_inbound_at);
+        if (row.last_outbound_at) lastOutboundByContact.set(row.contact_id, row.last_outbound_at);
+        if (row.unanswered_count) unansweredByContact.set(row.contact_id, row.unanswered_count);
+      });
+    } else {
+      const messages = await fetchAllPages(() => supabase
+        .from('messages')
+        .select('contact_id, direction, created_at')
+        .eq('business_id', id)
+        .order('created_at', { ascending: false }));
+      messages.forEach((message) => {
+        if (!latestMessageDirectionByContact.has(message.contact_id)) {
+          latestMessageDirectionByContact.set(message.contact_id, message.direction);
+        }
+        if (message.direction === 'in' && !lastInboundByContact.has(message.contact_id)) {
+          lastInboundByContact.set(message.contact_id, message.created_at);
+        }
+        if (message.direction === 'out' && !lastOutboundByContact.has(message.contact_id)) {
+          lastOutboundByContact.set(message.contact_id, message.created_at);
+        }
+        if (message.direction === 'out') answeredContacts.add(message.contact_id);
+        else if (message.direction === 'in' && !answeredContacts.has(message.contact_id)) {
+          unansweredByContact.set(message.contact_id, (unansweredByContact.get(message.contact_id) || 0) + 1);
+        }
+      });
+    }
 
     // Columns the summary view does not carry: when the lead came in, aliases, and why the score is what it is.
     const contacts = await fetchAllPages(() => supabase
@@ -402,7 +451,7 @@ export function subscribeToLeadData(businessId, onChange) {
       { event: '*', schema: 'public', table: 'conversations', filter: `business_id=eq.${businessId}` },
       onChange
     )
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, onChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `business_id=eq.${businessId}` }, onChange)
     .subscribe();
 
   return () => supabase.removeChannel(channel);
@@ -1086,6 +1135,162 @@ function getPriorityTabLeads(leads, tabId) {
   return [...leads].filter(tab.filter).sort(tab.sort);
 }
 
+
+// ── Leads one page at a time ─────────────────────────────────────────────────────────────────────────────────────────
+// The screen asks the database for 50 leads at a time (already searched, filtered and sorted) plus a small set of counts,
+// instead of downloading every lead and sorting them in the browser. The functions live in
+// supabase/migrations/20261128000000_lazy_loading_functions.sql. Until that file has been run the calls below return
+// null and the Leads screen keeps using the older load-everything path, so nothing breaks in between.
+export const LEAD_PAGE_SIZE = 50;
+let pagingAvailable = null; // null = not tried yet, true / false afterwards
+
+function isMissingFunction(error) {
+  const text = `${error?.code || ''} ${error?.message || ''}`;
+  return /PGRST202|42883|could not find the function/i.test(text);
+}
+
+async function callLeadFunction(name, args) {
+  if (!supabase) return null;
+  if (pagingAvailable === false) return null;
+  const { data, error } = await supabase.rpc(name, args);
+  if (error) {
+    if (isMissingFunction(error)) {
+      pagingAvailable = false;
+      console.info(`[leadsService] ${name} is not installed yet, using the full-list path.`);
+      return null;
+    }
+    throw error;
+  }
+  pagingAvailable = true;
+  return data;
+}
+
+function leadQueryArgs(businessId, query = {}) {
+  return {
+    p_business_id: businessId,
+    p_view: query.view || 'all',
+    p_type: query.type || 'all',
+    p_ad_key: query.adKey && query.adKey !== 'all' ? query.adKey : null,
+    p_session_id: query.sessionId && query.sessionId !== 'all' ? query.sessionId : null,
+    p_search: query.search?.trim() ? query.search.trim() : null,
+  };
+}
+
+function normalizePagedLead(row) {
+  const lead = normalizeLead({ ...row, whatsapp_session_ids: row.whatsapp_session_ids });
+  return {
+    ...lead,
+    campaign_response: row.campaign_response || null,
+    campaignEnrollment: row.enrollment ? { lastMessage: null, lastSentAt: null, ...row.enrollment } : null,
+    // The summary rows leave out the long AI notes; they are fetched when the lead is opened (fetchLeadDetails).
+    detailsLoaded: false,
+  };
+}
+
+// One page of leads for the current search / filter. Returns { leads, total } or null when the database functions
+// are not installed yet.
+async function fetchLeadPage(businessId, query, { limit = LEAD_PAGE_SIZE, offset = 0 } = {}) {
+  const id = getBusinessId(businessId);
+  if (!id) return null;
+  const data = await callLeadFunction('lead_list_page', { ...leadQueryArgs(id, query), p_limit: limit, p_offset: offset });
+  if (!data) return null;
+  return { leads: (data.rows || []).map(normalizePagedLead), total: Number(data.total) || 0 };
+}
+
+// The ids of everything the filter matches (for "select all"), at most 5000.
+async function fetchLeadIds(businessId, query) {
+  const id = getBusinessId(businessId);
+  if (!id) return null;
+  const data = await callLeadFunction('lead_list_page', { ...leadQueryArgs(id, query), p_ids_only: true });
+  return data ? (data.ids || []) : null;
+}
+
+// Numbers for the filter chips, the ad picker and the WhatsApp-number tabs: one small request.
+async function fetchLeadCounts(businessId) {
+  const id = getBusinessId(businessId);
+  if (!id) return null;
+  const data = await callLeadFunction('lead_list_counts', { p_business_id: id });
+  if (!data) return null;
+  const { sessions = {}, ads = [], ...counts } = data;
+  return { counts, sessionCounts: sessions, adOptions: ads };
+}
+
+// The long AI notes for one lead (why they score what they do, what they care about, next step). Loaded only when
+// somebody opens that lead.
+const LEAD_DETAIL_KEYS = ['context_summary', 'lead_summary', 'intent_evidence', 'psychology', 'vibe_check', 'next_action_plan', 'cart_state',
+  'trust_markers', 'competitor_mentions', 'objection_tags', 'pre_purchase_questions', 'ad_body', 'added_date'];
+
+async function fetchLeadDetails(leadId, businessId) {
+  if (!supabase || !leadId) return null;
+  const id = getBusinessId(businessId);
+  // One database call for the notes and everything else the opened lead shows (the activity panel shares it).
+  const bundle = id ? await fetchLeadOpenBundle(id, leadId).catch(() => null) : null;
+  let summary; let contact; let enrollment;
+  if (bundle) {
+    summary = { data: bundle.summary || {} };
+    contact = { data: bundle.contact || {} };
+    const active = (bundle.enrollments || []).find((row) => ['pending', 'active'].includes(row.status));
+    const campaign = active && (bundle.campaigns || []).find((row) => row.campaign_id === active.campaign_id);
+    enrollment = campaign ? {
+      campaignId: campaign.campaign_id,
+      campaignName: campaign.name,
+      status: active.status,
+      currentStep: active.current_step ?? 0,
+      lastMessage: bundle.last_sent?.final_message || null,
+      lastSentAt: bundle.last_sent?.processed_at || null,
+    } : null;
+  } else {
+    [summary, contact, enrollment] = await Promise.all([
+      supabase.from('v_lead_summary')
+        .select('id, context_summary, ad_body, psychology, vibe_check, next_action_plan, cart_state, trust_markers, competitor_mentions, objection_tags, pre_purchase_questions')
+        .eq('id', leadId).maybeSingle(),
+      supabase.from('contacts').select('id, added_date, intent_evidence, lead_summary').eq('id', leadId).maybeSingle(),
+      id ? fetchLeadCampaignEnrollment(id, leadId).catch(() => null) : Promise.resolve(null),
+    ]);
+    if (summary.error) throw summary.error;
+    if (contact.error) throw contact.error;
+  }
+  const merged = normalizeLead({ ...(summary.data || {}), ...(contact.data || {}) });
+  const patch = { detailsLoaded: true };
+  for (const key of LEAD_DETAIL_KEYS) patch[key] = merged[key];
+  if (enrollment) patch.campaignEnrollment = enrollment;
+  return patch;
+}
+
+// One whole lead (summary columns), for opening a lead that is not on the loaded page: a link from Home, a lead found
+// through the chat, or one that a filter change just scrolled out of view.
+async function fetchLeadById(leadId) {
+  if (!supabase || !leadId) return null;
+  const { data, error } = await supabase.from('v_lead_summary').select(LEAD_SUMMARY_COLUMNS).eq('id', leadId).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const { data: extra } = await supabase.from('contacts')
+    .select('id, created_at, added_date, social_username, wa_business_profile, intent_evidence, lead_summary, last_inbound_at, last_outbound_at, presence_status, presence_updated_at, awaiting_reply')
+    .eq('id', leadId).maybeSingle();
+  const { data: sessions } = await supabase.from('contact_whatsapp_sessions').select('whatsapp_session_id').eq('contact_id', leadId);
+  const lead = normalizeLead({ ...data, ...(extra || {}), awaiting_business_reply: extra?.awaiting_reply === true, whatsapp_session_ids: (sessions || []).map((row) => row.whatsapp_session_id) });
+  return { ...lead, campaign_response: null, campaignEnrollment: null, detailsLoaded: true };
+}
+
+// Leads with a follow-up waiting for approval (the "to approve" drawer): a handful, so they are asked for by name.
+async function fetchLeadsAwaitingApproval(businessId) {
+  const id = getBusinessId(businessId);
+  if (!supabase || !id) return [];
+  const { data, error } = await supabase.from('v_lead_summary').select(LEAD_SUMMARY_COLUMNS)
+    .eq('business_id', id).eq('followup_pending_approval', true).limit(200);
+  if (error) throw error;
+  return (data || []).map((row) => ({ ...normalizeLead(row), campaign_response: null, campaignEnrollment: null, detailsLoaded: false }));
+}
+
+// Every phone number the business already has, so "Sync chats" does not add anyone twice. Only the phone column,
+// and only when somebody presses Sync.
+async function fetchLeadPhones(businessId) {
+  const id = getBusinessId(businessId);
+  if (!supabase || !id) return [];
+  const rows = await fetchAllPages(() => supabase.from('contacts').select('id, phone').eq('business_id', id).order('id', { ascending: true }));
+  return rows.map((row) => ({ id: row.id, phone: row.phone }));
+}
+
 export const leadsService = {
   PRIORITY_TABS,
   hasLiveData,
@@ -1093,6 +1298,15 @@ export const leadsService = {
   createLead,
   createBulkLeads,
   fetchLiveLeads,
+  fetchLeadPage,
+  fetchLeadIds,
+  fetchLeadCounts,
+  fetchLeadDetails,
+  fetchLeadById,
+  fetchLeadsAwaitingApproval,
+  fetchLeadPhones,
+  LEAD_PAGE_SIZE,
+  isPagingAvailable: () => pagingAvailable,
   fetchLeadExportRows,
   fetchChatTranscript,
   subscribeToLeadData,

@@ -3,6 +3,7 @@ import { FileUp, Loader2, X, Download } from 'lucide-react';
 import { readProductFile, TEMPLATE_CSV } from '../../utils/productImport';
 import { planImport } from '../../services/productsService';
 import { formatMoney } from '../../utils/productHelpers';
+import { friendlyError } from '../../lib/friendlyError';
 
 function downloadTemplate() {
   const url = URL.createObjectURL(new Blob([TEMPLATE_CSV], { type: 'text/csv' }));
@@ -39,7 +40,7 @@ export default function ImportModal({ existing, currency, onClose, onImport }) {
     try {
       setParsed(await readProductFile(file));
     } catch (e) {
-      setError(e.message);
+      setError(friendlyError(e));
     } finally {
       setReading(false);
       if (inputRef.current) inputRef.current.value = '';
@@ -52,7 +53,7 @@ export default function ImportModal({ existing, currency, onClose, onImport }) {
     try {
       await onImport(parsed.rows, parsed.format);
     } catch (e) {
-      setError(e.message || 'The import failed. Nothing was lost; try again.');
+      setError(friendlyError(e, 'The import failed. Nothing was lost; try again.'));
       setImporting(false);
     }
   };

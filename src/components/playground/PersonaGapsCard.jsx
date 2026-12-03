@@ -5,6 +5,7 @@ import NotificationStrip from '../shared/NotificationStrip';
 import { useAccount } from '../../context/useAccount';
 import { accountDisplayName } from '../../services/accountsService';
 import { computePersonaGaps } from '../../utils/personaGaps';
+import { friendlyError } from '../../lib/friendlyError';
 
 // Tells the owner when the selected WhatsApp account still uses the business-wide persona, and asks a few short
 // questions to fill what the persona is missing. Answers are saved into this account's own persona.
@@ -37,7 +38,7 @@ export default function PersonaGapsCard({ personaPack, showToast }) {
       setAnswers({});
       setOpen(false);
     } catch (error) {
-      showToast?.(error.message || 'Could not save your answers.', 'error');
+      showToast?.(friendlyError(error, 'Could not save your answers.'), 'error');
     } finally {
       setSaving(false);
     }

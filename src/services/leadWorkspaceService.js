@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { scopeHeaders } from '../lib/accountScope';
 import { createManualList } from './listsCampaignsService';
+import { fetchLeadOpenBundle } from './leadBundle';
 
 const BACKEND_API_URL = (import.meta.env.VITE_BACKEND_API_URL || 'http://localhost:3000').replace(/\/$/, '');
 
@@ -47,6 +48,10 @@ async function readMemberships(leadId) {
     .select('added_at, lists ( id, name, type, rule_id, archived )')
     .eq('lead_id', leadId);
   if (error) throw error;
+  return mapMemberships(data);
+}
+
+function mapMemberships(data) {
   return (data || [])
     .map((row) => ({ addedAt: row.added_at, ...(row.lists || {}) }))
     .filter((list) => list.id && !list.archived)
@@ -176,26 +181,45 @@ export async function fetchLeadWorkspace(businessId, lead) {
     try { return await run(); } catch (error) { problems.push({ source: label, message: error.message || String(error) }); return fallback; }
   };
 
-  const [memberships, enrollments, queue, calls, tasks, meetings, timeline, aiTurns, firstInbound] = await Promise.all([
-    safe('lists', () => readMemberships(leadId), []),
-    safe('campaign enrolments', () => readEnrollments(leadId), []),
-    safe('follow-ups', () => readQueue(businessId, leadId), []),
-    safe('calls', () => readOwnTable('lead_calls', businessId, leadId, 'called_at'), []),
-    safe('tasks', () => readOwnTable('lead_tasks', businessId, leadId, 'created_at'), []),
-    safe('meetings', () => readOwnTable('lead_meetings', businessId, leadId, 'starts_at'), []),
-    safe('activity', () => readOwnTable('lead_timeline', businessId, leadId, 'occurred_at', 200), []),
-    safe('chat AI', () => readAiTurns(businessId, leadId), []),
-    safe('first message', () => readFirstInbound(leadId), null),
-  ]);
-
-  const listIds = memberships.map((list) => list.id);
-  const enrolledCampaignIds = [...new Set(enrollments.map((row) => row.campaign_id))];
-  const [campaignRows, stepEvents, reminders] = await Promise.all([
-    safe('campaigns', () => readCampaigns(businessId, enrolledCampaignIds, listIds), []),
-    safe('campaign replies', () => readStepEvents(enrollments.map((row) => row.id)), []),
-    safe('meeting reminders', () => readReminders(meetings.map((meeting) => meeting.id)), []),
-  ]);
-  const stepTotals = await safe('campaign steps', () => readStepCounts(campaignRows.map((row) => row.campaign_id)), new Map());
+  // One database call carries everything below; when it is not installed yet each source is read on its own.
+  const bundle = await fetchLeadOpenBundle(businessId, leadId).catch(() => null);
+  let memberships; let enrollments; let queue; let calls; let tasks; let meetings; let timeline; let aiTurns; let firstInbound;
+  let campaignRows; let stepEvents; let reminders; let stepTotals;
+  if (bundle) {
+    memberships = mapMemberships(bundle.memberships);
+    enrollments = bundle.enrollments || [];
+    queue = bundle.queue || [];
+    calls = bundle.calls || [];
+    tasks = bundle.tasks || [];
+    meetings = bundle.meetings || [];
+    timeline = bundle.timeline || [];
+    aiTurns = bundle.ai_turns || [];
+    firstInbound = bundle.first_inbound || null;
+    campaignRows = bundle.campaigns || [];
+    stepEvents = bundle.step_events || [];
+    reminders = bundle.reminders || [];
+    stepTotals = new Map((bundle.step_totals || []).map((row) => [row.campaign_id, Number(row.step_number) || 0]));
+  } else {
+    [memberships, enrollments, queue, calls, tasks, meetings, timeline, aiTurns, firstInbound] = await Promise.all([
+      safe('lists', () => readMemberships(leadId), []),
+      safe('campaign enrolments', () => readEnrollments(leadId), []),
+      safe('follow-ups', () => readQueue(businessId, leadId), []),
+      safe('calls', () => readOwnTable('lead_calls', businessId, leadId, 'called_at'), []),
+      safe('tasks', () => readOwnTable('lead_tasks', businessId, leadId, 'created_at'), []),
+      safe('meetings', () => readOwnTable('lead_meetings', businessId, leadId, 'starts_at'), []),
+      safe('activity', () => readOwnTable('lead_timeline', businessId, leadId, 'occurred_at', 200), []),
+      safe('chat AI', () => readAiTurns(businessId, leadId), []),
+      safe('first message', () => readFirstInbound(leadId), null),
+    ]);
+    const listIds = memberships.map((list) => list.id);
+    const enrolledCampaignIds = [...new Set(enrollments.map((row) => row.campaign_id))];
+    [campaignRows, stepEvents, reminders] = await Promise.all([
+      safe('campaigns', () => readCampaigns(businessId, enrolledCampaignIds, listIds), []),
+      safe('campaign replies', () => readStepEvents(enrollments.map((row) => row.id)), []),
+      safe('meeting reminders', () => readReminders(meetings.map((meeting) => meeting.id)), []),
+    ]);
+    stepTotals = await safe('campaign steps', () => readStepCounts(campaignRows.map((row) => row.campaign_id)), new Map());
+  }
 
   const campaignById = new Map(campaignRows.map((row) => [row.campaign_id, row]));
   const enrollmentByCampaign = new Map(enrollments.map((row) => [row.campaign_id, row]));

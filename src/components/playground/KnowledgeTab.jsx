@@ -4,6 +4,7 @@ import { useKnowledge } from '../../hooks/useKnowledge';
 import { useAccount } from '../../context/useAccount';
 import { accountDisplayName, importToAccount } from '../../services/accountsService';
 import { ACCEPT, KINDS, MAX_FILE_BYTES, USED_BY } from '../../services/knowledgeService';
+import { friendlyError } from '../../lib/friendlyError';
 
 const TYPE_ICON = { pdf: FileText, image: ImageIcon, audio: Mic, video: Film, document: FileText, text: StickyNote };
 const kindLabel = (id) => KINDS.find((k) => k.id === id)?.label ?? 'Other';
@@ -61,7 +62,7 @@ function SourceForm({ initial, editing, onSave, onCancel }) {
 
   const submit = async () => {
     setBusy(true); setError('');
-    try { await onSave(form); } catch (e) { setError(e.message || 'Could not save. Please try again.'); setBusy(false); }
+    try { await onSave(form); } catch (e) { setError(friendlyError(e, 'Could not save. Please try again.')); setBusy(false); }
   };
 
   return (
@@ -200,7 +201,7 @@ export default function KnowledgeTab({ businessId, showToast }) {
       await reload();
       showToast?.(copied ? `Copied ${copied} file${copied === 1 ? '' : 's'} into this account.` : 'Nothing new to copy.');
     } catch (e) {
-      showToast?.(e.message || 'Could not import from the business catalog.', 'error');
+      showToast?.(friendlyError(e, 'Could not import from the business catalog.'), 'error');
     } finally {
       setImporting(false);
     }
@@ -208,7 +209,7 @@ export default function KnowledgeTab({ businessId, showToast }) {
   const [form, setForm] = useState(null);   // { initial, editing }
   const [busyId, setBusyId] = useState(null);
 
-  const guard = async (fn, fallback) => { try { await fn(); } catch (e) { showToast?.(e.message || fallback, 'error'); } };
+  const guard = async (fn, fallback) => { try { await fn(); } catch (e) { showToast?.(friendlyError(e) || fallback, 'error'); } };
 
   const save = async (f) => {
     if (form.editing) {

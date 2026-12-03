@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { formatInterest, getLeadDisplayName, getPhoneDisplay } from '../../../utils/leadHelpers';
 import { CALL_OUTCOMES, createTask, logCall } from '../../../services/leadWorkspaceService';
+import { friendlyError } from '../../../lib/friendlyError';
 
 const NEXT_STEPS = [
   { id: 'put_on_sequence', label: 'Put on sequence', Icon: ListOrdered },
@@ -103,7 +104,7 @@ function CallModalBody({ lead, businessId, onClose, onSaved, onEditLead }) {
       // Anything that needs its own screen (a picker, the sale form, the meeting booking) opens next.
       onSaved?.(steps.filter((id) => ['put_on_sequence', 'add_to_campaign', 'bought', 'schedule_meeting'].includes(id)));
     } catch (saveError) {
-      setError(saveError.message || 'Could not save this call.');
+      setError(friendlyError(saveError, 'Could not save this call.'));
     } finally {
       setSaving(false);
     }

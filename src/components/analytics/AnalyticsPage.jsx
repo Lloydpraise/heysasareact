@@ -77,7 +77,8 @@ function AnalyticsPageInner() {
             {error ? (
               <div className="flex flex-col items-center gap-2 py-24 text-center">
                 <AlertTriangle size={28} className="text-red-400" />
-                <p className="text-[13px] font-medium text-red-500">{error}</p>
+                <p className="max-w-md text-[13px] font-medium text-red-500">{error}</p>
+                <button type="button" onClick={() => refetch()} className="mt-1 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Try again</button>
               </div>
             ) : loading || !data ? (
               <SkeletonGrid />

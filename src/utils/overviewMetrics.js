@@ -90,7 +90,8 @@ function makePricer(products) {
 // leads: business leads with { id, lead_quality, lead_state, intent_score, product_interests, cameInAt (Date) }
 // messages: { contact_id, direction, created_at } for the recent window
 // wins: { contact_id, at (Date), value }
-export function computeOverview({ leads, messages, wins, products, config, period }) {
+// messageMetrics: { cur, prev } of { active, contacted, replied } when the database already counted them (then `messages` is not needed)
+export function computeOverview({ leads, messages, wins, products, config, period, messageMetrics = null }) {
   const funnel = normalizeFunnel(config);
   const price = makePricer(products);
   const leadIds = new Set(leads.map((l) => l.id));
@@ -99,7 +100,7 @@ export function computeOverview({ leads, messages, wins, products, config, perio
   // Per contact inbound/outbound times, once.
   const inbound = new Map();
   const outbound = new Map();
-  for (const m of messages) {
+  for (const m of messageMetrics ? [] : messages) {
     if (!leadIds.has(m.contact_id)) continue;
     const t = new Date(m.created_at).getTime();
     const bucket = m.direction === 'in' ? inbound : outbound;
@@ -107,19 +108,23 @@ export function computeOverview({ leads, messages, wins, products, config, perio
     bucket.get(m.contact_id).push(t);
   }
 
-  const rangeMetrics = (from, to) => {
+  const rangeMetrics = (from, to, counted) => {
     const f = from.getTime();
     const t = to.getTime();
     const newLeads = leads.filter((l) => inRange(l.cameInAt, from, to)).length;
     let active = 0;
-    for (const times of inbound.values()) if (times.some((x) => x >= f && x < t)) active += 1;
     let contacted = 0;
     let replied = 0;
-    for (const [id, outs] of outbound.entries()) {
-      const firstOut = Math.min(...outs.filter((x) => x >= f && x < t));
-      if (!Number.isFinite(firstOut)) continue;
-      contacted += 1;
-      if ((inbound.get(id) || []).some((x) => x > firstOut && x < t)) replied += 1;
+    if (counted) {
+      ({ active, contacted, replied } = counted);
+    } else {
+      for (const times of inbound.values()) if (times.some((x) => x >= f && x < t)) active += 1;
+      for (const [id, outs] of outbound.entries()) {
+        const firstOut = Math.min(...outs.filter((x) => x >= f && x < t));
+        if (!Number.isFinite(firstOut)) continue;
+        contacted += 1;
+        if ((inbound.get(id) || []).some((x) => x > firstOut && x < t)) replied += 1;
+      }
     }
     const w = wins.filter((x) => inRange(x.at, from, to));
     const revenue = w.reduce((s, x) => s + (Number(x.value) || 0), 0);
@@ -131,8 +136,8 @@ export function computeOverview({ leads, messages, wins, products, config, perio
     };
   };
 
-  const cur = rangeMetrics(period.start, period.end);
-  const prev = rangeMetrics(period.prevStart, period.prevEnd);
+  const cur = rangeMetrics(period.start, period.end, messageMetrics?.cur);
+  const prev = rangeMetrics(period.prevStart, period.prevEnd, messageMetrics?.prev);
 
   // Lead volume chart: current buckets plus the matching bucket of the previous period.
   const buckets = buildBuckets(period);

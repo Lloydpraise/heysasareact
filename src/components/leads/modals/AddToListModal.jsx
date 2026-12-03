@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 import { getLeadDisplayName, isLikelyWhatsAppIdentifier, isValidPhoneNumber } from '../../../utils/leadHelpers';
+import { friendlyError } from '../../../lib/friendlyError';
 
 export default function AddToListModal({ open, leads, onClose, onConfirm }) {
   const [listName, setListName] = useState('');
@@ -17,7 +18,7 @@ export default function AddToListModal({ open, leads, onClose, onConfirm }) {
       await onConfirm(listName);
       setListName('');
     } catch (saveError) {
-      setError(saveError.message || 'Could not add leads to the list.');
+      setError(friendlyError(saveError, 'Could not add leads to the list.'));
     } finally {
       setSaving(false);
     }

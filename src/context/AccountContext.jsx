@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { businessWideChosen, currentAccountId, persistAccountId } from '../lib/accountScope';
 import { createAccount, fetchAccounts } from '../services/accountsService';
 import CreateAccountModal from '../components/accounts/CreateAccountModal';
+import { friendlyError } from '../lib/friendlyError';
 
 // The account to open when the saved one is missing or no longer allowed (see ACCOUNTS.md "Dashboard contract"):
 // the saved account if allowed; Business wide if an admin chose it; the only account; Business wide for admins;
@@ -74,7 +75,7 @@ export function AccountProvider({ children }) {
         role: owner ? 'owner' : current.role,
         isAdmin: owner || current.isAdmin,
         loading: false,
-        error: error.message || 'Could not load your WhatsApp accounts.',
+        error: friendlyError(error, 'Could not load your WhatsApp accounts.'),
       }));
       return null;
     }

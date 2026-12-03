@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowRight, LockKeyhole, Mail } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
 import { supabase } from '../../lib/supabase';
+import { friendlyError } from '../../lib/friendlyError';
 
 export default function LoginPage() {
   const { signIn } = useAuth();
@@ -16,7 +17,7 @@ export default function LoginPage() {
     setError('');
     setSubmitting(true);
     const { error: signInError } = await signIn(email.trim(), password);
-    if (signInError) setError(signInError.message);
+    if (signInError) setError(friendlyError(signInError));
     setSubmitting(false);
   };
 
@@ -27,7 +28,7 @@ export default function LoginPage() {
     if (!email.trim()) { setError('Type your email above first, then tap "Forgot password?" again.'); return; }
     if (!supabase) { setError('Sign-in is not available right now.'); return; }
     const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
-    if (resetError) setError(resetError.message);
+    if (resetError) setError(friendlyError(resetError));
     else setNotice('Check your email for a link to set a new password.');
   };
 

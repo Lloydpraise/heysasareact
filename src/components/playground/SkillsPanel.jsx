@@ -4,6 +4,7 @@ import BottomSheet from '../mobile/BottomSheet';
 import { Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { createSkill, deleteSkill, isValidKey, resetSkill, restoreMissingDefaults, saveSkill, slugifyKey } from '../../services/chatAiConfigService';
 import { Badge, Field, ListRow, Switch, dangerButton, ghostButton, inputClass, primaryButton } from './ConfigShared';
+import { friendlyError } from '../../lib/friendlyError';
 
 const NEW = 'new';
 
@@ -37,7 +38,7 @@ function SkillEditor({ businessId, skill, defaultSkill, flows, onChanged, onDele
       await action();
       done?.();
     } catch (error) {
-      showToast(error.message || 'Something went wrong.', 'error');
+      showToast(friendlyError(error, 'Something went wrong.'), 'error');
     } finally {
       setBusy(false);
     }
@@ -144,7 +145,7 @@ export function SkillsPanel({ businessId, skills, defaults, flows, reload, showT
       await reload();
       showToast(added ? `Restored ${added} default skill${added > 1 ? 's' : ''}.` : 'Nothing to restore.');
     } catch (error) {
-      showToast(error.message || 'Could not restore the defaults.', 'error');
+      showToast(friendlyError(error, 'Could not restore the defaults.'), 'error');
     }
   };
 

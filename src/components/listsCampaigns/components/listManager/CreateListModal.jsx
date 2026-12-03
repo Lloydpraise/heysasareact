@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, FileSpreadsheet, FileText, Sparkles, UploadCloud, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { friendlyError } from '../../../../lib/friendlyError';
 
 const FIELDS = [
   { key: 'name', label: 'Name', aliases: ['name', 'full name', 'customer name', 'lead name', 'contact name', 'first name', 'full_name'] },
@@ -53,7 +54,7 @@ export default function CreateListModal({ open, onClose, onCreate }) {
       const detectedHeaders = Object.keys(parsed[0]);
       setRows(parsed); setHeaders(detectedHeaders); setMapping(guessMapping(detectedHeaders));
     } catch (parseError) {
-      setRows([]); setHeaders([]); setMapping({}); setError(parseError.message || 'We could not read that spreadsheet.');
+      setRows([]); setHeaders([]); setMapping({}); setError(friendlyError(parseError, 'We could not read that spreadsheet.'));
     } finally {
       setProcessing(false);
     }
@@ -75,7 +76,7 @@ export default function CreateListModal({ open, onClose, onCreate }) {
       setMessage(`List created with ${contacts.length} contact${contacts.length === 1 ? '' : 's'}.`);
       setTimeout(onClose, 500);
     } catch (saveError) {
-      setError(saveError.message || 'Could not create this list.');
+      setError(friendlyError(saveError, 'Could not create this list.'));
     } finally {
       setSaving(false);
     }

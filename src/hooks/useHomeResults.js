@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchHomeResults } from '../services/homeResultsService';
 import { computeOverview } from '../utils/overviewMetrics';
+import { useMessageMetrics } from './useMessageMetrics';
 import { resolvePeriod } from '../utils/analyticsPeriods';
+import { friendlyError } from '../lib/friendlyError';
 
 // The money numbers at the top of Home. It uses the Analytics Overview maths on purpose, so a number on Home is the
 // same number the owner sees in Analytics. Switching the period never re-queries.
@@ -30,7 +32,7 @@ export function useHomeResults(businessId) {
       })
       .catch((e) => {
         // A failed refresh keeps showing the last good numbers; it only shows an error if there is nothing to show.
-        if (!cancelled) setLoaded((current) => (current.businessId === businessId && current.data ? current : { businessId, data: null, error: e.message || 'Could not load your results.' }));
+        if (!cancelled) setLoaded((current) => (current.businessId === businessId && current.data ? current : { businessId, data: null, error: friendlyError(e, 'Could not load your results.') }));
       });
     return () => { cancelled = true; };
   }, [businessId]);
@@ -42,13 +44,14 @@ export function useHomeResults(businessId) {
   const error = current.error;
 
   const period = useMemo(() => resolvePeriod(periodId), [periodId]);
+  const { metrics, error: metricsError } = useMessageMetrics(businessId, raw, period);
   const overview = useMemo(() => {
-    if (!raw) return null;
+    if (!raw || metrics === null) return null;    // null: the database is still counting this period
     return computeOverview({
       leads: raw.leads, messages: raw.messages, wins: raw.wins, products: raw.products,
-      config: raw.funnelConfig, period,
+      config: raw.funnelConfig, period, messageMetrics: metrics,
     });
-  }, [raw, period]);
+  }, [raw, period, metrics]);
 
-  return { raw, overview, period, periodId, setPeriodId, loading: !raw && !error, error };
+  return { raw, overview, period, periodId, setPeriodId, loading: (!raw || (raw.rollup && !overview)) && !error && !metricsError, error: error || metricsError };
 }

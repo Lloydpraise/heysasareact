@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getDashboardMetrics } from '../services/analyticsService';
+import { friendlyError } from '../lib/friendlyError';
+import { useReloadOnReconnect } from './useRefreshOnFocus';
 
 const USE_MOCK_DATA = import.meta.env.VITE_USE_MOCK_ANALYTICS === 'true';
 
@@ -40,7 +42,7 @@ export function useAnalytics() {
       setLastFetchedAt(new Date());
     } catch (err) {
       console.error('[useAnalytics] fetch failed:', err);
-      setError(err.message || "Couldn't load analytics.");
+      setError(friendlyError(err, "Couldn't load analytics."));
     } finally {
       setLoading(false);
     }
@@ -49,6 +51,8 @@ export function useAnalytics() {
   useEffect(() => {
     fetchAnalytics();
   }, [fetchAnalytics]);
+
+  useReloadOnReconnect(fetchAnalytics);
 
   return { data, loading, error, lastFetchedAt, refetch: fetchAnalytics };
 }

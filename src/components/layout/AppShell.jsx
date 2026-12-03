@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom';
 import { PAGE_NAMES } from '../../constants/names';
 import { useEffect, useRef, useState } from 'react';
 import logo from '../../assets/images/heysasalogo.png';
+import logoMark from '../../assets/images/favicon.ico';
 import { 
   BarChart3, 
   Home, 
@@ -27,6 +28,7 @@ import AskHeySasaLogo from './AskHeySasaLogo';
 import './navLock.css';
 import { useAuth } from '../../context/useAuth';
 import { getBusinessDisplayName } from '../../utils/businessHelpers';
+import { friendlyError } from '../../lib/friendlyError';
 
 // `locked`: the owner has not finished setup yet, so every page except Home stays closed (a lock, no click).
 // `celebrate`: setup was just finished, so the icons pop open one after another.
@@ -53,7 +55,7 @@ export default function AppShell({ activeTab, setActiveTab, onBusinessClick, loc
         setBusinessesError('');
       })
       .catch((error) => {
-        if (mounted) setBusinessesError(error.message || 'Could not load businesses.');
+        if (mounted) setBusinessesError(friendlyError(error, 'Could not load businesses.'));
       })
       .finally(() => {
         if (mounted) setBusinessesLoading(false);
@@ -90,7 +92,7 @@ export default function AppShell({ activeTab, setActiveTab, onBusinessClick, loc
   const activeBusiness = activeBusinessIndex >= 0 ? businesses[activeBusinessIndex] : null;
   const displayedBusinessName = activeBusiness
     ? getBusinessDisplayName(activeBusiness, activeBusinessIndex)
-    : user?.user_metadata?.business_name || 'Business name - 1';
+    : user?.user_metadata?.business_name || 'Your business';
 
   const handleCreateBusiness = async (event) => {
     event.preventDefault();
@@ -99,7 +101,7 @@ export default function AppShell({ activeTab, setActiveTab, onBusinessClick, loc
     try {
       await addBusiness(businessForm);
     } catch (error) {
-      setBusinessFormError(error.message || 'Could not create business.');
+      setBusinessFormError(friendlyError(error, 'Could not create business.'));
       setBusinessSaving(false);
     }
   };
@@ -153,7 +155,9 @@ export default function AppShell({ activeTab, setActiveTab, onBusinessClick, loc
         {/* Brand Logo Header */}
         <div className="pt-8 pb-6 px-6 border-b border-white/30 flex justify-center md:justify-center group-hover:justify-center transition-all duration-300 overflow-hidden h-[90px] shrink-0">
           <div className="flex items-center justify-center">
-            <img src={logo} alt="HeySasa logo" className="h-32 w-32 object-contain shrink-0" />
+            {/* The wordmark is wider than the collapsed rail, so the rail shows the round mark and the open sidebar the full logo. */}
+            <img src={logoMark} alt="HeySasa" className="hidden h-10 w-10 shrink-0 object-contain md:block md:group-hover:hidden" />
+            <img src={logo} alt="HeySasa logo" className="h-32 w-32 shrink-0 object-contain md:hidden md:group-hover:block" />
           </div>
         </div>
 

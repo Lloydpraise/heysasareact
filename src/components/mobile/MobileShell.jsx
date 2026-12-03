@@ -31,6 +31,7 @@ import { useTheme } from '../../context/useTheme';
 import { useBusinessList } from '../../hooks/useBusinessList';
 import { getBusinessDisplayName } from '../../utils/businessHelpers';
 import BottomSheet, { SheetRow } from './BottomSheet';
+import { friendlyError } from '../../lib/friendlyError';
 
 const TABS = [
   { id: 'home', label: 'Home', icon: Home },
@@ -110,7 +111,7 @@ export default function MobileShell({ activeTab, setActiveTab, onBusinessClick, 
     try {
       await addBusiness(businessForm);
     } catch (createError) {
-      setBusinessError(createError.message || 'Could not create business.');
+      setBusinessError(friendlyError(createError, 'Could not create business.'));
       setBusinessSaving(false);
     }
   };
@@ -122,7 +123,7 @@ export default function MobileShell({ activeTab, setActiveTab, onBusinessClick, 
     if (password.length < 6) return setPasswordError('Password must be at least 6 characters.');
     if (password !== confirmPassword) return setPasswordError('Passwords do not match.');
     const { error: updateError } = await updatePassword(password);
-    if (updateError) return setPasswordError(updateError.message);
+    if (updateError) return setPasswordError(friendlyError(updateError));
     setPassword('');
     setConfirmPassword('');
     setPasswordMessage('Password updated successfully.');

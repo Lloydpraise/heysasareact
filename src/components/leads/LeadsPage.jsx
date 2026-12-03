@@ -1,8 +1,8 @@
 import { LeadListSkeleton } from '../shared/Skeleton';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LoaderCircle, MessageCircleMore, Plus, Search, User } from 'lucide-react';
 import { useLeads } from '../../hooks/useLeads';
-import { useLeadFilters } from '../../hooks/useLeadFilters';
+import { useLeadFilters, useLeadFilterState } from '../../hooks/useLeadFilters';
 import { useLeadListPagination } from '../../hooks/useLeadListPagination';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useToast } from '../../hooks/useToast';
@@ -37,6 +37,7 @@ import ApprovalDrawer from './drawers/ApprovalDrawer';
 import AddToCampaignModal from './modals/AddToCampaignModal';
 import MobileLeadsList from './mobile/MobileLeadsList';
 import MobileLeadDetail from './mobile/MobileLeadDetail';
+import { friendlyError } from '../../lib/friendlyError';
 
 // Which drawer (if any) is open. Only one at a time — matches the old
 // closeAllDrawers-before-open behavior from leads.js.
@@ -70,7 +71,16 @@ function downloadLeadsCsv(rows) {
 }
 
 export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) {
-  const { leads, loading, error, refetch, patchLead, addLead, addBulkLeads, getChats, approveDraft, skipDraft, updateLead, deleteLead, markAsBought } = useLeads();
+  // What the person picked (search, view, type, ad, number) is sent to the database, which returns one page of
+  // matching leads and the numbers for the chips. Until the database functions are installed, useLeads loads
+  // everything instead (paged = false) and the filters run in the browser as before.
+  const filterState = useLeadFilterState();
+  const {
+    leads, loading, error, refetch, patchLead, addLead, addBulkLeads, getChats, approveDraft, skipDraft, updateLead, deleteLead, markAsBought,
+    paged, total: matchTotalFromServer, hasMore: remoteHasMore, loadMore, loadingMore,
+    counts: serverCounts, sessionCounts, adOptions: serverAdOptions, findLead, openLead, loadApprovals, matchingIds,
+  } = useLeads(filterState.serverQuery);
+  const serverMeta = useMemo(() => (paged ? { counts: serverCounts, adOptions: serverAdOptions } : null), [paged, serverCounts, serverAdOptions]);
   const { business, loading: businessLoading, refetch: refetchBusiness } = useBusinessConnection();
   const { user, activeBusinessId } = useAuth();
   const { loading: historyLoading, error: historyError, loadHistory } = useWhatsAppHistory(refetch);
@@ -84,14 +94,15 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
     adFilter, setAdFilter, adOptions,
     counts, activeRule, resetAll,
     filteredLeads, stats,
-  } = useLeadFilters(leads);
+  } = useLeadFilters(leads, { state: filterState, server: serverMeta });
+  const matchTotal = paged ? matchTotalFromServer : filteredLeads.length;
   const paginationResetKey = `${searchQuery}\u0000${stateFilter}\u0000${typeFilter}\u0000${instanceFilter}\u0000${adFilter}`;
   const {
     visibleItems: visibleLeads,
     hasMore: hasMoreLeads,
     scrollRootRef: leadsScrollRootRef,
     sentinelRef: leadsSentinelRef,
-  } = useLeadListPagination(filteredLeads, paginationResetKey);
+  } = useLeadListPagination(filteredLeads, paginationResetKey, paged ? { hasMore: remoteHasMore, loading: loadingMore, loadMore } : null);
   const [connectedInstances, setConnectedInstances] = useState([]);
 
   useEffect(() => {
@@ -131,9 +142,24 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
   const [analysingAll, setAnalysingAll] = useState(false);
   const [isExportingLeads, setIsExportingLeads] = useState(false);
 
-  const activeLead = leads.find((l) => l.id === activeLeadId) || null;
+  const activeLead = findLead(activeLeadId);
   const isDisconnected = !businessLoading && business?.whatsapp_connected === false;
-  const showHistoryPrompt = !businessLoading && business?.whatsapp_connected === true && !loading && leads.length === 0 && !error;
+  const noLeadsAtAll = paged ? (leads.length === 0 && serverCounts.total === 0 && !filterState.searchQuery.trim()
+    && filterState.stateFilter === 'all' && filterState.typeFilter === 'all' && filterState.adFilter === 'all' && filterState.instanceFilter === 'all') : leads.length === 0;
+  const showHistoryPrompt = !businessLoading && business?.whatsapp_connected === true && !loading && noLeadsAtAll && !error;
+
+  // Opening a lead fetches its long AI notes (and the lead itself when it is not on the loaded page).
+  useEffect(() => {
+    if (activeLeadId != null) openLead(activeLeadId);
+  }, [activeLeadId, openLead]);
+
+  // The "to approve" drawer lists leads with a follow-up waiting for approval; with pages those are asked for by name.
+  const [approvalIds, setApprovalIds] = useState([]);
+  const approvalLeads = paged ? approvalIds.map((id) => findLead(id)).filter(Boolean) : leads;
+  useEffect(() => {
+    if (!paged || openDrawer !== DRAWER.APPROVALS) return;
+    loadApprovals().then((rows) => setApprovalIds((rows || []).map((row) => row.id))).catch(() => {});
+  }, [paged, openDrawer, loadApprovals]);
   const closeDrawer = () => setOpenDrawer(DRAWER.NONE);
 
   const handleStateFilter = (value) => {
@@ -167,14 +193,15 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
   useEffect(() => {
     if (!leadRequest || loading) return undefined;
     let live = true;
-    Promise.resolve().then(() => {
+    (async () => {
+      let target = leads.find((lead) => String(lead.id) === String(leadRequest.leadId));
+      if (!target && paged) target = await openLead(leadRequest.leadId);   // not on the loaded page: fetch just that lead
       if (!live) return;
-      const target = leads.find((lead) => String(lead.id) === String(leadRequest.leadId));
       if (target) { setActiveLeadId(target.id); setMobileDetailOpen(true); }
       onLeadRequestHandled?.();
-    });
+    })();
     return () => { live = false; };
-  }, [leadRequest, loading, leads, onLeadRequestHandled]);
+  }, [leadRequest, loading, leads, paged, openLead, onLeadRequestHandled]);
 
   const handleChatSend = useCallback(async (text) => {
     if (!activeLead) return Promise.reject(new Error('No lead selected.'));
@@ -198,7 +225,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
         showToast(`${syncedCount} new chat${syncedCount === 1 ? '' : 's'} synced.`);
       }
     } catch (chatError) {
-      showToast(chatError.message || 'Could not load WhatsApp chats.', 'error');
+      showToast(friendlyError(chatError, 'Could not load WhatsApp chats.'), 'error');
     } finally {
       setGettingChats(false);
     }
@@ -220,7 +247,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       showToast('Lead saved successfully.');
       return true;
     } catch (error) {
-      showToast(error.message || 'Could not save lead to Supabase.', 'error');
+      showToast(friendlyError(error, 'Could not save this lead.'), 'error');
       return false;
     }
   };
@@ -235,7 +262,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       showToast(`${createdLeads.length} lead${createdLeads.length === 1 ? '' : 's'} saved successfully.`);
       return true;
     } catch (error) {
-      showToast(error.message || 'Could not import leads to Supabase.', 'error');
+      showToast(friendlyError(error, 'Could not import these leads.'), 'error');
       return false;
     }
   };
@@ -257,7 +284,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       if (activeLeadId === leadId) closeLeadDetail();
       showToast('Lead deleted.');
     } catch (deleteError) {
-      showToast(deleteError.message || 'Could not delete lead.', 'error');
+      showToast(friendlyError(deleteError, 'Could not delete lead.'), 'error');
     }
   };
 
@@ -267,7 +294,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       setEditingLead(null);
       showToast('Lead updated successfully.');
     } catch (saveError) {
-      showToast(saveError.message || 'Could not update lead.', 'error');
+      showToast(friendlyError(saveError, 'Could not update lead.'), 'error');
     }
   };
 
@@ -278,7 +305,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       if (activeLeadId === lead.id) closeLeadDetail();
       showToast(`${getLeadDisplayName(lead.name, lead.phone, lead)} marked as personal.`);
     } catch (updateError) {
-      showToast(updateError.message || 'Could not mark lead as personal.', 'error');
+      showToast(friendlyError(updateError, 'Could not mark lead as personal.'), 'error');
     }
   };
 
@@ -298,7 +325,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
         ids.forEach((id) => delete next[id]);
         return next;
       });
-      showToast(analysisError.message || 'Could not analyse lead.', 'error');
+      showToast(friendlyError(analysisError, 'Could not analyse lead.'), 'error');
     }
   };
 
@@ -312,17 +339,32 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
     });
   };
 
-  const allVisibleSelected = filteredLeads.length > 0 && filteredLeads.every((lead) => selectedIds.has(lead.id));
+  const allVisibleSelected = filteredLeads.length > 0 && filteredLeads.every((lead) => selectedIds.has(lead.id))
+    && (!paged || selectedIds.size >= Math.min(matchTotal, 5000));
+  // "Select all" ticks everything the current search/filter matches. With pages that is more than what is loaded, so the
+  // visible rows tick at once and the rest (up to 5000) are filled in from one small request for their ids.
+  const selectEverything = async () => {
+    if (allVisibleSelected) { setSelectedIds(new Set()); return; }
+    setSelectedIds(new Set(filteredLeads.map((lead) => lead.id)));
+    if (!paged || matchTotal <= filteredLeads.length) return;
+    try {
+      const ids = await matchingIds();
+      if (ids) setSelectedIds(new Set(ids));
+      if (ids && matchTotal > ids.length) showToast(`Selected the first ${ids.length} leads. Do these first, then select the rest.`);
+    } catch (selectError) {
+      showToast(friendlyError(selectError, 'Could not select every lead.'), 'error');
+    }
+  };
   const toggleSelectAll = () => {
     if (!selectMode) {
       setSelectMode(true);
       return;
     }
-    setSelectedIds(allVisibleSelected ? new Set() : new Set(filteredLeads.map((lead) => lead.id)));
+    selectEverything();
   };
 
   // Desktop selection: a "Select" button starts it, the checkbox row above the list ticks everything, "Done" (or Esc) leaves.
-  const selectAllVisible = () => setSelectedIds(allVisibleSelected ? new Set() : new Set(filteredLeads.map((lead) => lead.id)));
+  const selectAllVisible = selectEverything;
   const exitSelectMode = () => { setSelectMode(false); setSelectedIds(new Set()); };
 
   useEffect(() => {
@@ -340,7 +382,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       setSelectedIds(new Set());
       showToast('Selected leads deleted.');
     } catch (deleteError) {
-      showToast(deleteError.message || 'Could not delete selected leads.', 'error');
+      showToast(friendlyError(deleteError, 'Could not delete selected leads.'), 'error');
     }
   };
 
@@ -350,8 +392,13 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
   };
 
   const handleAnalyzeAll = async () => {
-    const businessContactIds = leads.filter((lead) => lead.lead_type === 'business').map((lead) => lead.id);
-    if (!businessContactIds.length || analysingAll) return;
+    let businessContactIds;
+    if (paged) {
+      try { businessContactIds = await matchingIds({ view: 'all', type: 'business', adKey: 'all', sessionId: 'all', search: '' }); } catch (idsError) { showToast(friendlyError(idsError, 'Could not start the analysis.'), 'error'); return; }
+    } else {
+      businessContactIds = leads.filter((lead) => lead.lead_type === 'business').map((lead) => lead.id);
+    }
+    if (!businessContactIds?.length || analysingAll) return;
     setAnalysingAll(true);
     await runAnalysis(businessContactIds, 'Analysis started for all business contacts.');
     setAnalysingAll(false);
@@ -373,7 +420,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       downloadLeadsCsv(rows);
       showToast(`${rows.length} lead${rows.length === 1 ? '' : 's'} exported.`);
     } catch (exportError) {
-      showToast(exportError.message || 'Could not export leads.', 'error');
+      showToast(friendlyError(exportError, 'Could not export leads.'), 'error');
     } finally {
       setIsExportingLeads(false);
     }
@@ -388,7 +435,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       setSelectedIds(new Set());
       showToast(`${count} lead${count === 1 ? '' : 's'} marked as personal.`);
     } catch (error) {
-      showToast(error.message || 'Could not mark the selected leads as personal.', 'error');
+      showToast(friendlyError(error, 'Could not mark the selected leads as personal.'), 'error');
     }
   };
 
@@ -401,7 +448,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
     if (!selectedIds.size) return;
     try {
       await Promise.all([...selectedIds].map((leadId) => {
-        const lead = leads.find((item) => item.id === leadId);
+        const lead = findLead(leadId);
         return updateLead(leadId, {
           lead_type: 'business',
           name: lead?.name,
@@ -412,7 +459,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       setSelectedIds(new Set());
       showToast(`Marked ${selectedIds.size} chat${selectedIds.size === 1 ? '' : 's'} as business.`);
     } catch (error) {
-      showToast(error.message || 'Could not mark selected chats as business.', 'error');
+      showToast(friendlyError(error, 'Could not mark selected chats as business.'), 'error');
     }
   };
 
@@ -472,7 +519,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       bumpWorkspace();
       showToast('Lead removed from the follow-up.');
     } catch (error) {
-      showToast(error.message || 'Could not remove lead from the follow-up.', 'error');
+      showToast(friendlyError(error, 'Could not remove lead from the follow-up.'), 'error');
     }
   };
 
@@ -485,7 +532,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       setChatDraft(text);
       setOpenDrawer(DRAWER.CHAT);
     } catch (draftError) {
-      showToast(draftError.message || 'HeySasa could not write this message right now.', 'error');
+      showToast(friendlyError(draftError, 'HeySasa could not write this message right now.'), 'error');
     } finally {
       setHeySasaState('idle');
     }
@@ -496,7 +543,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       await setTaskStatus(task.id, 'done');
       bumpWorkspace();
     } catch (taskError) {
-      showToast(taskError.message || 'Could not update the task.', 'error');
+      showToast(friendlyError(taskError, 'Could not update the task.'), 'error');
     }
   };
 
@@ -506,7 +553,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       bumpWorkspace();
       showToast(status === 'no_show' ? 'Marked as a no-show. The follow-up message is on its way.' : status === 'attended' ? 'Marked as attended.' : 'Meeting cancelled.');
     } catch (meetingError) {
-      showToast(meetingError.message || 'Could not update the meeting.', 'error');
+      showToast(friendlyError(meetingError, 'Could not update the meeting.'), 'error');
     }
   };
 
@@ -537,7 +584,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       />
 
       <ApprovalDrawer
-        leads={leads}
+        leads={approvalLeads}
         open={openDrawer === DRAWER.APPROVALS}
         onClose={closeDrawer}
         onApprove={approveDraft}
@@ -554,7 +601,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
 
       <AddLeadsToListModal
         open={Boolean(listTargetIds)}
-        leads={leads.filter((lead) => (listTargetIds || []).includes(lead.id))}
+        leads={(listTargetIds || []).map((id) => findLead(id) || { id })}
         businessId={businessIdForActions}
         onClose={() => setListTargetIds(null)}
         onConfirm={handleAddToList}
@@ -649,6 +696,10 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
       <div className="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-[#F7FBF9]">
         <MobileLeadsList
           leads={leads}
+          totalLeads={paged ? serverCounts.total : leads.length}
+          matchTotal={matchTotal}
+          sessionCounts={paged ? sessionCounts : null}
+          remote={paged ? { hasMore: remoteHasMore, loading: loadingMore, loadMore } : null}
           filteredLeads={filteredLeads}
           paginationResetKey={paginationResetKey}
           stats={stats}
@@ -684,7 +735,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
           syncing={gettingChats}
           onAnalyzeAll={handleAnalyzeAll}
           analysingAll={analysingAll}
-          canAnalyzeAll={!analysingAll && leads.some((lead) => lead.lead_type === 'business')}
+          canAnalyzeAll={!analysingAll && (paged ? serverCounts.business > 0 : leads.some((lead) => lead.lead_type === 'business'))}
           onExport={handleExportLeads}
           exporting={isExportingLeads}
           onRefresh={refetch}
@@ -747,7 +798,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
                 syncing={gettingChats}
                 onAnalyzeAll={handleAnalyzeAll}
                 analysingAll={analysingAll}
-                canAnalyzeAll={leads.some((lead) => lead.lead_type === 'business')}
+                canAnalyzeAll={paged ? serverCounts.business > 0 : leads.some((lead) => lead.lead_type === 'business')}
                 onExport={handleExportLeads}
                 exporting={isExportingLeads}
                 canExport={Boolean(user && activeBusinessId) && !loading}
@@ -762,7 +813,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
               <InstanceChip
                 active={instanceFilter === 'all'}
                 label="All"
-                count={leads.length}
+                count={paged ? serverCounts.total : leads.length}
                 onClick={() => setInstanceFilter('all')}
               />
               {connectedInstances.map((session) => (
@@ -771,7 +822,7 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
                   active={instanceFilter === session.id}
                   label={getWhatsAppSessionDisplayName(session)}
                   title={[session.label, session.phone_number, session.instance_name].filter(Boolean).join(' \u00b7 ')}
-                  count={leads.filter((lead) => (lead.whatsappSessionIds || []).includes(session.id)).length}
+                  count={paged ? (sessionCounts[session.id] || 0) : leads.filter((lead) => (lead.whatsappSessionIds || []).includes(session.id)).length}
                   onClick={() => setInstanceFilter(session.id)}
                 />
               ))}
@@ -850,8 +901,9 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
 
         <div className="px-0 pb-3 md:px-2 md:pb-4">
           {error && (
-            <div className="mx-1.5 mt-2 rounded-lg bg-red-50 px-3 py-2 text-[11.5px] font-medium text-red-600">
-              {error}
+            <div className="mx-1.5 mt-2 flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-[11.5px] font-medium text-red-600">
+              <span className="min-w-0 flex-1">{error}</span>
+              <button type="button" onClick={() => refetch()} className="shrink-0 rounded-md bg-white px-2 py-1 font-semibold text-red-700 shadow-sm hover:bg-red-100">Try again</button>
             </div>
           )}
           {loading && leads.length === 0 && !error && <LeadListSkeleton />}
@@ -877,15 +929,15 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
               />
             ))}
           </div>
-          {filteredLeads.length > 15 && (
+          {matchTotal > 15 && (
             <div
               ref={leadsSentinelRef}
               className="py-3 text-center text-[11px] font-medium text-slate-400"
               role="status"
             >
               {hasMoreLeads
-                ? `Showing ${visibleLeads.length} of ${filteredLeads.length} leads`
-                : `All ${filteredLeads.length} leads loaded`}
+                ? `Showing ${visibleLeads.length} of ${matchTotal} leads`
+                : `All ${matchTotal} leads loaded`}
             </div>
           )}
         </div>
