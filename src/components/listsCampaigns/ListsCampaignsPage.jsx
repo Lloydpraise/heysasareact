@@ -14,6 +14,9 @@ function ListsCampaignsInner({ campaignRequest, onCampaignRequestHandled }) {
   const [listsGroup, setListsGroup] = useState(null);
   const [presetListId, setPresetListId] = useState(null);
   const [autoRuleToOpen, setAutoRuleToOpen] = useState(null);
+  // From Home: which Campaigns section to show ('active' | 'auto' | 'adai') and which Follow-up AI playbook to open.
+  const [sectionRequest, setSectionRequest] = useState(null);
+  const [playbookToOpen, setPlaybookToOpen] = useState(null);
   const { businessId, setSelectedListId } = useListsCampaigns();
 
   // "Launch campaign" on a list opens the campaign builder with that list already chosen.
@@ -27,6 +30,21 @@ function ListsCampaignsInner({ campaignRequest, onCampaignRequestHandled }) {
   useEffect(() => {
     if (!campaignRequest) return undefined;
     let cancelled = false;
+
+    if (campaignRequest.playbookId || campaignRequest.section) {
+      setSectionRequest({ section: campaignRequest.playbookId ? 'adai' : campaignRequest.section, at: campaignRequest.at });
+      if (campaignRequest.playbookId && campaignRequest.playbookId !== 'any') setPlaybookToOpen(campaignRequest.playbookId);
+      setActiveTab('campaigns');
+      onCampaignRequestHandled?.();
+      return undefined;
+    }
+
+    if (campaignRequest.listsGroup) {
+      setListsGroup(campaignRequest.listsGroup);
+      setActiveTab('lists');
+      onCampaignRequestHandled?.();
+      return undefined;
+    }
 
     if (campaignRequest.ruleId) {
       setAutoRuleToOpen(campaignRequest.ruleId);
@@ -100,6 +118,9 @@ function ListsCampaignsInner({ campaignRequest, onCampaignRequestHandled }) {
                   autoRuleToOpen={autoRuleToOpen}
                   onAutoRuleHandled={() => setAutoRuleToOpen(null)}
                   onRuleMissing={() => setActiveTab('rules')}
+                  sectionRequest={sectionRequest}
+                  playbookToOpen={playbookToOpen}
+                  onPlaybookHandled={() => setPlaybookToOpen(null)}
                 />
               </div>
             )}

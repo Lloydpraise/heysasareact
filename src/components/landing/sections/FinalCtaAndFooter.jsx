@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import logo from '../../../assets/images/heysasalogo.png';
+import logo from '../../../assets/images/heysasalogo.webp';
 
 export function FinalCTA({ onJoinWaitlist }) {
   return (

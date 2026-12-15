@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, FileSpreadsheet, FileText, Sparkles, UploadCloud, X } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { friendlyError } from '../../../../lib/friendlyError';
 
 const FIELDS = [
@@ -48,6 +47,7 @@ export default function CreateListModal({ open, onClose, onCreate }) {
     }
     setProcessing(true); setError(''); setMessage(''); setFile(selected);
     try {
+      const XLSX = await import('xlsx');   // only downloaded when someone uploads a spreadsheet
       const workbook = XLSX.read(await selected.arrayBuffer(), { type: 'array' });
       const parsed = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: '', raw: false });
       if (!parsed.length) throw new Error('This file has no rows to import.');

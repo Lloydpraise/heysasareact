@@ -12,7 +12,7 @@ import { WhatsAppConnectionFlow } from '../preferences/sections/WhatsAppConnecti
 import { useBusinessConnection } from '../../hooks/useBusinessConnection';
 import { useWhatsAppHistory } from '../../hooks/useWhatsAppHistory';
 import leadsService from '../../services/leadsService';
-import { fetchWhatsAppSessions } from '../../services/businessService';
+import { fetchWhatsAppSessionsCached as fetchWhatsAppSessions } from '../../services/businessService';
 import { useAuth } from '../../context/useAuth';
 import { enrollLeadInCampaign, removeLeadFromCampaign } from '../../services/listsCampaignsService';
 import {
@@ -189,9 +189,19 @@ export default function LeadsPage({ leadRequest = null, onLeadRequestHandled }) 
     setMobileDetailOpen(false);
   };
 
+  // Another screen (Home) asked for a filtered view ("ready to buy" opens Hot) or the "to approve" drawer.
+  // This needs no leads, so it is applied at once, before the list has loaded.
+  useEffect(() => {
+    if (!leadRequest || leadRequest.leadId != null) return;
+    if (leadRequest.view) { setSearchQuery(''); setStateFilter(leadRequest.view); setTypeFilter('all'); setAdFilter('all'); setInstanceFilter('all'); }
+    else if (leadRequest.type) { setSearchQuery(''); setTypeFilter(leadRequest.type); setStateFilter('all'); setAdFilter('all'); setInstanceFilter('all'); }
+    if (leadRequest.drawer === 'approvals') setOpenDrawer(DRAWER.APPROVALS);
+    onLeadRequestHandled?.();
+  }, [leadRequest, onLeadRequestHandled, setSearchQuery, setStateFilter, setTypeFilter, setAdFilter, setInstanceFilter]);
+
   // Another screen (Home) asked to open one lead. Wait for the list to load, open it if it is there, then clear the request.
   useEffect(() => {
-    if (!leadRequest || loading) return undefined;
+    if (!leadRequest || leadRequest.leadId == null || loading) return undefined;
     let live = true;
     (async () => {
       let target = leads.find((lead) => String(lead.id) === String(leadRequest.leadId));

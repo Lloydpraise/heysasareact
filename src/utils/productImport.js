@@ -12,7 +12,6 @@
 //   aliases | also_called | other_names   separated by | or ;
 // XML: <products><product><name>..</name><price>..</price></product></products>, or a
 // Google Merchant / RSS feed (<item><g:title>, <g:price>, <g:image_link>).
-import * as XLSX from 'xlsx';
 import { parsePrice, cleanCategory } from './productHelpers';
 
 export const MAX_IMPORT_ROWS = 2000;
@@ -62,7 +61,8 @@ export function normalizeImportRow(raw, line) {
   };
 }
 
-function rowsFromSheet(buffer) {
+async function rowsFromSheet(buffer) {
+  const XLSX = await import('xlsx');   // only downloaded when someone uploads a spreadsheet
   const wb = XLSX.read(buffer, { type: 'array' });
   const sheet = wb.Sheets[wb.SheetNames[0]];
   if (!sheet) return [];
@@ -102,7 +102,7 @@ export async function readProductFile(file) {
     rawRows = rowsFromXml(await file.text());
   } else if (name.endsWith('.csv') || name.endsWith('.xlsx') || name.endsWith('.xls')) {
     format = 'csv';
-    rawRows = rowsFromSheet(await file.arrayBuffer());
+    rawRows = await rowsFromSheet(await file.arrayBuffer());
   } else {
     throw new Error('Upload a .csv, .xlsx or .xml file.');
   }

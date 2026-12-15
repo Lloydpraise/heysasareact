@@ -15,8 +15,9 @@ export default function HomeHeader({ connected }) {
     <div>
       <h1 className="text-xl font-bold text-slate-900">{greeting}</h1>
       <p className="mt-0.5 flex items-center gap-1.5 text-sm text-slate-500">
-        <span className={`inline-block h-2 w-2 rounded-full ${connected ? 'bg-[#28A745]' : 'bg-red-500'}`} aria-hidden="true" />
-        {connected ? 'WhatsApp is connected. HeySasa is working.' : (
+        {/* connected is null while the WhatsApp check is still on its way: show a neutral line instead of a wrong one. */}
+        <span className={`inline-block h-2 w-2 rounded-full ${connected === null ? 'bg-slate-300' : connected ? 'bg-[#28A745]' : 'bg-red-500'}`} aria-hidden="true" />
+        {connected === null ? 'Checking WhatsApp…' : connected ? 'WhatsApp is connected. HeySasa is working.' : (
           <>
             WhatsApp is disconnected.{' '}
             <button type="button" onClick={() => openPreferences('whatsapp')} className="font-semibold text-red-600 underline">Reconnect</button>

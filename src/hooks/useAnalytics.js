@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
+import { useCachedResource } from '../lib/resourceCache';
 import { getDashboardMetrics } from '../services/analyticsService';
 import { friendlyError } from '../lib/friendlyError';
 import { useReloadOnReconnect } from './useRefreshOnFocus';
@@ -9,50 +10,26 @@ const USE_MOCK_DATA = import.meta.env.VITE_USE_MOCK_ANALYTICS === 'true';
 // slice out of the same object via AnalyticsContext instead of each tab
 // re-fetching.
 export function useAnalytics() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [lastFetchedAt, setLastFetchedAt] = useState(null);
+  const businessId = typeof window !== 'undefined' ? (window.currentBusinessId || localStorage.getItem('business_id')) : null;
+  const key = USE_MOCK_DATA ? 'analytics:mock' : businessId ? `analytics:${businessId}` : null;
 
-  const fetchAnalytics = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      if (USE_MOCK_DATA) {
-        console.warn('[useAnalytics] Mock analytics enabled by VITE_USE_MOCK_ANALYTICS.');
-        const { MOCK_ANALYTICS } = await import('../services/mockAnalytics');
-        setData(MOCK_ANALYTICS);
-        setLastFetchedAt(new Date());
-        return;
-      }
-
-      const businessId = window.currentBusinessId || localStorage.getItem('business_id');
-      if (!businessId) {
-        console.warn('[useAnalytics] Live analytics skipped: no business_id found.');
-        setError('No business selected yet.');
-        return;
-      }
-
-      const liveData = await getDashboardMetrics(businessId);
-      if (!liveData || typeof liveData !== 'object') {
-        setError("Couldn't load analytics.");
-        return;
-      }
-      setData(liveData);
-      setLastFetchedAt(new Date());
-    } catch (err) {
-      console.error('[useAnalytics] fetch failed:', err);
-      setError(friendlyError(err, "Couldn't load analytics."));
-    } finally {
-      setLoading(false);
+  // Remembered between visits: coming back to Analytics shows the last numbers at once and refreshes them quietly
+  // when they are older than a minute.
+  const loader = useCallback(async () => {
+    if (USE_MOCK_DATA) {
+      console.warn('[useAnalytics] Mock analytics enabled by VITE_USE_MOCK_ANALYTICS.');
+      const { MOCK_ANALYTICS } = await import('../services/mockAnalytics');
+      return { data: MOCK_ANALYTICS, at: new Date() };
     }
-  }, []);
+    const liveData = await getDashboardMetrics(businessId);
+    if (!liveData || typeof liveData !== 'object') throw new Error("Couldn't load analytics.");
+    return { data: liveData, at: new Date() };
+  }, [businessId]);
+  const { data: cached, error: loadError, reload } = useCachedResource(key, loader, { maxAge: 60_000 });
 
-  useEffect(() => {
-    fetchAnalytics();
-  }, [fetchAnalytics]);
-
+  const fetchAnalytics = useCallback(() => reload(), [reload]);
   useReloadOnReconnect(fetchAnalytics);
 
-  return { data, loading, error, lastFetchedAt, refetch: fetchAnalytics };
+  const error = !key ? 'No business selected yet.' : loadError ? friendlyError(loadError, "Couldn't load analytics.") : null;
+  return { data: cached?.data ?? null, loading: !cached && !error, error, lastFetchedAt: cached?.at ?? null, refetch: fetchAnalytics };
 }

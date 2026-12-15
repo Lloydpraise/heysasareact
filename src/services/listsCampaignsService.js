@@ -365,15 +365,16 @@ export async function fetchCampaigns(businessId) {
 }
 
 async function loadCampaigns(businessId) {
-  const { data: campaigns, error } = await supabase
-    .from('v_campaign_summary')
-    .select('*')
-    .eq('business_id', businessId);
+  // The campaign list and the delivery counts do not depend on each other, so both are asked for at once.
+  const [{ data: campaigns, error }, countsFromDatabase] = await Promise.all([
+    supabase.from('v_campaign_summary').select('*').eq('business_id', businessId),
+    fetchDeliveryCountsFromDatabase(businessId),
+  ]);
   if (error) throw error;
 
   if (!campaigns?.length) return [];
 
-  let deliveryCounts = await fetchDeliveryCountsFromDatabase(businessId);
+  let deliveryCounts = countsFromDatabase;
   if (!deliveryCounts) {
     // The database function is not installed yet: count every queued message here, 1000 at a time.
     deliveryCounts = new Map();
@@ -393,17 +394,14 @@ async function loadCampaigns(businessId) {
     }
   }
 
-  const { data: allSteps, error: stepsError } = await supabase
-    .from('v_campaign_step_summary')
-    .select('*')
-    .in('campaign_id', campaigns.map((c) => c.campaign_id));
-  if (stepsError) throw stepsError;
-
+  // Steps and kinds both only need the campaign ids: asked for together.
   // v_campaign_summary doesn't expose kind/rule_id; auto-campaigns are shown under the Auto tab.
-  const { data: kindRows } = await supabase
-    .from('campaigns')
-    .select('id, kind, rule_id')
-    .in('id', campaigns.map((c) => c.campaign_id));
+  const ids = campaigns.map((c) => c.campaign_id);
+  const [{ data: allSteps, error: stepsError }, { data: kindRows }] = await Promise.all([
+    supabase.from('v_campaign_step_summary').select('*').in('campaign_id', ids),
+    supabase.from('campaigns').select('id, kind, rule_id').in('id', ids),
+  ]);
+  if (stepsError) throw stepsError;
   const kindById = new Map((kindRows || []).map((r) => [r.id, r]));
 
   return campaigns.map((row) => {

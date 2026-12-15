@@ -424,12 +424,13 @@ function shapeFromDatabase(n, responseData, adLeaderboard) {
 
 async function getDashboardFromDatabase(businessId) {
   const timezone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return 'UTC'; } })();
-  const counted = await fetchAnalyticsDashboard(businessId, timezone);
-  if (!counted) return null;
-  const [responseData, adLeaderboard] = await Promise.all([
+  // All three at once: the two small extras used to wait for the main count to finish first.
+  const [counted, responseData, adLeaderboard] = await Promise.all([
+    fetchAnalyticsDashboard(businessId, timezone),
     getResponseDistribution(businessId).catch(() => undefined),
     getAdLeaderboard(businessId).catch(() => []),
   ]);
+  if (!counted) return null;
   return shapeFromDatabase(counted, responseData, adLeaderboard);
 }
 

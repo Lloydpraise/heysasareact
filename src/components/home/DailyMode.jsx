@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useBilling } from '../../hooks/useBilling';
 import { useHomeResults } from '../../hooks/useHomeResults';
 import { getHomeSummary } from '../../services/setupService';
 import ApprovalsCard from './ApprovalsCard';
 import DoMoreCards from './DoMoreCards';
+import HandoffsCard from './HandoffsCard';
 import HomeHeader from './HomeHeader';
 import ResultsLine from './ResultsLine';
 import RightNowCard from './RightNowCard';
@@ -14,6 +15,7 @@ import YourMoveCard from './YourMoveCard';
 import { buildMoves } from './buildMoves';
 import { normalizeSummary } from './normalizeSummary';
 import useRefreshOnFocus from '../../hooks/useRefreshOnFocus';
+import { useCachedResource } from '../../lib/resourceCache';
 
 // After setup, top to bottom: a greeting, the one thing to do now, what HeySasa is doing (four small status pills),
 // one line of good news, what waits for your OK, who to talk to, then what else you could switch on.
@@ -22,15 +24,13 @@ import useRefreshOnFocus from '../../hooks/useRefreshOnFocus';
 export default function DailyMode({ businessId, connected, status, onRetrySetup }) {
   const { overview, topUp, canTopUp } = useBilling(businessId);
   const results = useHomeResults(businessId);
-  const [summary, setSummary] = useState(null);
-
-  const loadSummary = useCallback(
-    () => getHomeSummary(businessId).then((raw) => setSummary(normalizeSummary(raw))).catch(() => {}),
-    [businessId],
+  // Remembered between visits: Home paints at once with the last numbers and refreshes them quietly.
+  const { data: cachedSummary, reload: loadSummary } = useCachedResource(
+    `home-summary:${businessId}`,
+    useCallback(() => getHomeSummary(businessId).then(normalizeSummary), [businessId]),
+    { maxAge: 5_000 },
   );
-  useEffect(() => {
-    loadSummary();
-  }, [loadSummary]);
+  const summary = cachedSummary ?? null;
   useRefreshOnFocus(loadSummary);
 
   const walletEmpty = Boolean(overview) && Number(overview.balance_kes) <= 0;
@@ -47,6 +47,10 @@ export default function DailyMode({ businessId, connected, status, onRetrySetup 
       <Safe><RightNowCard summary={summary} connected={connected} /></Safe>
       <Safe><ResultsLine results={results} /></Safe>
 
+      {/* Chats the AI handed to a person. Only shows when something is waiting ("N chats need you" scrolls here). */}
+      <div id="home-handoffs" className="scroll-mt-4">
+        <Safe><HandoffsCard businessId={businessId} /></Safe>
+      </div>
       <div id="home-approvals" className="scroll-mt-4">
         <Safe><ApprovalsCard businessId={businessId} onChanged={loadSummary} /></Safe>
       </div>

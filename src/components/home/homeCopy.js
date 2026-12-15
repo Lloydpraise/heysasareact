@@ -45,3 +45,17 @@ export function openPreferences(section) {
 export function goToTab(tab) {
   window.dispatchEvent(new CustomEvent('heysasa:navigate', { detail: { tab } }));
 }
+
+// Open Leads already filtered (view: 'hot' | 'unread' | ..., type: 'ad' | ...) or with a drawer open ('approvals').
+export function openLeadsView({ view = null, type = null, drawer = null } = {}) {
+  window.dispatchEvent(new CustomEvent('heysasa:open-lead', { detail: { view, type, drawer } }));
+}
+// Open one Follow-up AI playbook: Lists & Campaigns > Campaigns > Ad playbooks, with that playbook open in its drawer.
+export function openPlaybook(playbookId) {
+  window.dispatchEvent(new CustomEvent('heysasa:open-campaign', { detail: { playbookId: playbookId ?? 'any' } }));
+}
+// Open a part of Lists & Campaigns: section 'active' | 'auto' | 'adai' (Campaigns tab), ruleId (one auto campaign),
+// or listsGroup (the Lists tab on one group, e.g. 'Ads').
+export function openCampaigns(detail) {
+  window.dispatchEvent(new CustomEvent('heysasa:open-campaign', { detail }));
+}

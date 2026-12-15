@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { whatsappFetch } from './whatsappApi';
+import { loadCached } from '../lib/resourceCache';
 
 const BUSINESS_LOGO_TYPES = new Set(['image/png', 'image/jpeg']);
 
@@ -20,7 +21,11 @@ export function subscribeToWhatsAppSessions(businessId, onChange) {
 // Only this business's instances (the backend filters them). null when the check is not possible right now.
 async function fetchEvolutionInstances(businessId) {
   try {
-    const response = await whatsappFetch('/instance/fetchInstances', { businessId });
+    // A slow WhatsApp server must not hold up the screen: after 6 s we go with the saved sessions alone.
+    const response = await Promise.race([
+      whatsappFetch('/instance/fetchInstances', { businessId }),
+      new Promise((resolve) => { setTimeout(() => resolve({ ok: false }), 6000); }),
+    ]);
     if (!response.ok) return null;
     const instances = await response.json().catch(() => null);
     return Array.isArray(instances) ? instances : null;
@@ -29,16 +34,24 @@ async function fetchEvolutionInstances(businessId) {
   }
 }
 
+// Shared by every screen that needs the connected numbers: one request, remembered for a minute.
+export function fetchWhatsAppSessionsCached(businessId, maxAge = 60_000) {
+  return loadCached(`wa-sessions:${businessId}`, () => fetchWhatsAppSessions(businessId).catch(() => []), maxAge);
+}
+
 export async function fetchWhatsAppSessions(businessId) {
   if (!supabase || !businessId) return [];
 
-  const evolutionInstances = await fetchEvolutionInstances(businessId);
-  const { data, error } = await supabase
-    .from('whatsapp_sessions')
-    .select('id, business_id, account_id, phone_number, status, instance_name, evolution_instance_id, history_loaded_at, updated_at, session_data')
-    .eq('business_id', businessId)
-    .eq('status', 'connected')
-    .order('created_at', { ascending: false });
+  // The live WhatsApp check and the saved sessions are asked for at the same time, not one after the other.
+  const [evolutionInstances, { data, error }] = await Promise.all([
+    fetchEvolutionInstances(businessId),
+    supabase
+      .from('whatsapp_sessions')
+      .select('id, business_id, account_id, phone_number, status, instance_name, evolution_instance_id, history_loaded_at, updated_at, session_data')
+      .eq('business_id', businessId)
+      .eq('status', 'connected')
+      .order('created_at', { ascending: false }),
+  ]);
   if (error) throw error;
 
   const sessions = (data || [])

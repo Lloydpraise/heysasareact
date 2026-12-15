@@ -3,6 +3,7 @@
 import { supabase } from '../lib/supabase';
 import { scopeHeaders } from '../lib/accountScope';
 import { activatePlaybook, approveAllItems } from './followupAiService';
+import { loadCached, staleCache } from '../lib/resourceCache';
 
 const BACKEND_API_URL = (import.meta.env.VITE_BACKEND_API_URL || 'http://localhost:3000').replace(/\/$/, '');
 
@@ -39,9 +40,19 @@ async function call(path, { method = 'GET', body, businessId } = {}) {
 
 export const getSetupStatus = (businessId) => call('/setup/status', { businessId });
 export const startSetup = (businessId, { restart = false } = {}) => call('/setup/start', { method: 'POST', businessId, body: { restart } });
-export const saveSetupAnswers = (businessId, answers) => call('/setup/answers', { method: 'POST', businessId, body: answers });
-export const getSetupDefaults = (businessId) => call('/setup/defaults', { businessId });
-export const applySwitches = (businessId, request) => call('/setup/switches', { method: 'POST', businessId, body: request });
+export const saveSetupAnswers = async (businessId, answers) => {
+  const result = await call('/setup/answers', { method: 'POST', businessId, body: answers });
+  staleCache(`setup-defaults:${businessId}`);
+  return result;
+};
+// Several Home cards read the switches at the same moment; they share one request (and its answer for 10 s).
+export const getSetupDefaults = (businessId) => loadCached(`setup-defaults:${businessId}`, () => call('/setup/defaults', { businessId }), 10_000);
+export const applySwitches = async (businessId, request) => {
+  const result = await call('/setup/switches', { method: 'POST', businessId, body: request });
+  staleCache(`setup-defaults:${businessId}`);
+  staleCache(`home-summary:${businessId}`);
+  return result;
+};
 export const getHomeApprovals = (businessId) => call('/home/approvals', { businessId });
 export const approveMessageGroup = (businessId, campaignId) => call('/home/approvals/messages/approve', { method: 'POST', businessId, body: { campaignId } });
 export const getHomeSummary = (businessId) => call('/home/summary', { businessId });

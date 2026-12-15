@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import logo from '../../assets/images/heysasalogo.png';
+import logo from '../../assets/images/heysasalogo.webp';
 import Hero from './sections/Hero';
 import LiveCounters from './sections/LiveCounters';
 import HowItWorks from './sections/HowItWorks';

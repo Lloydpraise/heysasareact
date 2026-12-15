@@ -1,29 +1,35 @@
-import { Component, useCallback, useEffect, useState } from 'react';
+import { Component, Suspense, useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import AppShell from './components/layout/AppShell';
 import MobileShell from './components/mobile/MobileShell';
 import { AssistantProvider } from './context/AssistantContext';
 import { useIsMobile } from './hooks/useIsMobile';
 import HomePage from './components/home/HomePage';
-import LeadsPage from './components/leads/LeadsPage';
-import ListsCampaignsPage from './components/listsCampaigns/ListsCampaignsPage';
-import PreferencesPage from './components/preferences/PreferencesPage';
-import AnalyticsPage from './components/analytics/AnalyticsPage';
-import PlaygroundPage from './components/playground/PlaygroundPage';
-import ProductsPage from './components/products/ProductsPage';
 import LoginPage from './components/auth/LoginPage';
 import SignupPage from './components/auth/SignupPage';
 import ResetPasswordPage from './components/auth/ResetPasswordPage';
-import LandingPage from './components/landing/LandingPage';
-import PricingPage from './components/landing/PricingPage';
-import PolicyPage from './components/policies/PolicyPage';
 import InvitePage, { PENDING_INVITE_KEY } from './components/auth/InvitePage';
-import TeamPage from './components/team/TeamPage';
+import { lazyPage, preloadPages } from './lib/lazyPage';
+import { PageSkeleton } from './components/shared/Skeleton';
 import { AccountProvider } from './context/AccountContext';
 import { useAuth } from './context/useAuth';
 import { useSetupStatus } from './hooks/useSetupStatus';
 import { isOnboarding } from './components/home/setupGate';
 import ConnectionStatus from './components/shared/ConnectionStatus';
+
+// Each page is its own download, so the app opens after fetching only Home. Right after the app is up, the other pages
+// are fetched quietly in the background (preloadPages), so moving between tabs never waits for a download either.
+const LeadsPage = lazyPage(() => import('./components/leads/LeadsPage'));
+const ListsCampaignsPage = lazyPage(() => import('./components/listsCampaigns/ListsCampaignsPage'));
+const PreferencesPage = lazyPage(() => import('./components/preferences/PreferencesPage'));
+const AnalyticsPage = lazyPage(() => import('./components/analytics/AnalyticsPage'));
+const PlaygroundPage = lazyPage(() => import('./components/playground/PlaygroundPage'));
+const ProductsPage = lazyPage(() => import('./components/products/ProductsPage'));
+const TeamPage = lazyPage(() => import('./components/team/TeamPage'));
+const LandingPage = lazyPage(() => import('./components/landing/LandingPage'));
+const PricingPage = lazyPage(() => import('./components/landing/PricingPage'));
+const PolicyPage = lazyPage(() => import('./components/policies/PolicyPage'));
+const APP_PAGES = [LeadsPage, ListsCampaignsPage, AnalyticsPage, PreferencesPage, PlaygroundPage, ProductsPage, TeamPage];
 
 function tabFromPath(path) {
   if (path.includes('/leads')) return 'leads';
@@ -187,9 +193,9 @@ function AuthenticatedApp() {
   // "Open Hot campaign" and similar buttons on the Leads page: switch to Lists & Campaigns and hand over which campaign.
   useEffect(() => {
     const handleOpenCampaign = (event) => {
-      const { ruleId, adKey } = event.detail || {};
-      if (!ruleId && !adKey) return;
-      setCampaignRequest({ ruleId: ruleId || null, adKey: adKey || null, at: Date.now() });
+      const { ruleId, adKey, playbookId, section, listsGroup } = event.detail || {};
+      if (!ruleId && !adKey && !playbookId && !section && !listsGroup) return;
+      setCampaignRequest({ ruleId: ruleId || null, adKey: adKey || null, playbookId: playbookId || null, section: section || null, listsGroup: listsGroup || null, at: Date.now() });
       setActiveTab('lists-campaigns');
       setPreferencesDirect(false);
       if (window.location.pathname !== '/lists-campaigns') window.history.pushState(null, '', '/lists-campaigns');
@@ -201,9 +207,10 @@ function AuthenticatedApp() {
   // "Open chat" on Home: switch to Leads and hand over which lead to open.
   useEffect(() => {
     const handleOpenLead = (event) => {
-      const { leadId } = event.detail || {};
-      if (leadId === undefined || leadId === null) return;
-      setLeadRequest({ leadId, at: Date.now() });
+      // { leadId } opens one lead; { view, type } opens Leads already filtered; { drawer: 'approvals' } opens that drawer.
+      const { leadId = null, view = null, type = null, drawer = null } = event.detail || {};
+      if (leadId === null && !view && !type && !drawer) return;
+      setLeadRequest({ leadId, view, type, drawer, at: Date.now() });
       setActiveTab('leads');
       setPreferencesDirect(false);
       if (window.location.pathname !== '/leads') window.history.pushState(null, '', '/leads');
@@ -212,10 +219,14 @@ function AuthenticatedApp() {
     return () => window.removeEventListener('heysasa:open-lead', handleOpenLead);
   }, []);
 
+  useEffect(() => preloadPages(APP_PAGES), []);
+
   const Shell = isMobile ? MobileShell : AppShell;
   return (
     <AssistantProvider businessId={activeBusinessId} page={shownTab}>
-      <Shell activeTab={shownTab} setActiveTab={handleTabChange} onBusinessClick={openBusinessSettings} locked={locked} celebrate={celebrate}>{renderMainContent()}</Shell>
+      <Shell activeTab={shownTab} setActiveTab={handleTabChange} onBusinessClick={openBusinessSettings} locked={locked} celebrate={celebrate}>
+        <Suspense fallback={<PageSkeleton />}>{renderMainContent()}</Suspense>
+      </Shell>
     </AssistantProvider>
   );
 }
@@ -257,6 +268,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <ConnectionStatus />
+      <Suspense fallback={<div className="min-h-screen bg-[var(--app-bg)]" />}>
       <Routes>
         <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
         <Route path="/signup" element={user ? <Navigate to="/" replace /> : <SignupPage />} />
@@ -269,6 +281,7 @@ export default function App() {
         <Route path="/invite/:token" element={<InvitePage />} />
         <Route path="*" element={user ? <PendingInviteGate><AccountProvider><WorkspaceErrorBoundary><AuthenticatedApp /></WorkspaceErrorBoundary></AccountProvider></PendingInviteGate> : <LandingPage />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

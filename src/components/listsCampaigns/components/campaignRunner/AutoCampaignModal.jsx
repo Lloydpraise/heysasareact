@@ -8,8 +8,8 @@ import {
   resetAutoCampaignToDefault,
   activateAutoCampaign,
 } from '../../../../services/listsCampaignsService';
-import { fetchWhatsAppSessions } from '../../../../services/businessService';
-import { getSettings } from '../../../../services/settingsService';
+import { fetchWhatsAppSessionsCached as fetchWhatsAppSessions } from '../../../../services/businessService';
+import { getSettingsCached as getSettings } from '../../../../services/settingsService';
 import { formatDateTimeLocalInTimeZone } from '../../../../utils/businessTime';
 import { useAccount } from '../../../../context/useAccount';
 import { pickSendingSession } from '../../../../services/accountsService';

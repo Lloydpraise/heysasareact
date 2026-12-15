@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, FileSpreadsheet, FileText, Sparkles, UploadCloud, X } from 'lucide-react';
-import * as XLSX from 'xlsx';
 
 const TARGET_FIELDS = [
   { key: 'name', label: 'Name' },
@@ -155,6 +154,7 @@ export default function AddLeadModal({ open, onClose, onCreateLead, onCreateBulk
 
     try {
       const buffer = await file.arrayBuffer();
+      const XLSX = await import('xlsx');   // only downloaded when someone uploads a spreadsheet
       const workbook = XLSX.read(buffer, { type: 'array' });
       const firstSheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[firstSheetName];

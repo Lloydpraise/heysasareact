@@ -75,3 +75,14 @@ export function CampaignsSkeleton() {
     </div>
   );
 }
+
+// Shown for the moment a page's code is still downloading (normally never: pages are fetched in the background).
+export function PageSkeleton() {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4 p-4 md:p-5" aria-busy="true" aria-label="Loading">
+      <div className="h-9 w-1/3 animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none" />
+      <div className="h-32 animate-pulse rounded-[14px] bg-slate-100 motion-reduce:animate-none" />
+      <div className="h-48 animate-pulse rounded-[14px] bg-slate-100 motion-reduce:animate-none" />
+    </div>
+  );
+}

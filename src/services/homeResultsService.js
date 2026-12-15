@@ -33,9 +33,13 @@ async function fetchPages(buildQuery) {
 
 export async function fetchHomeResults(businessId, { days = DEFAULT_DAYS } = {}) {
   if (!supabase) throw new Error('Supabase is not configured.');
-  const rolled = await fetchOverviewInputs(businessId, days).catch(() => null);
+  // Both asked at once (the funnel used to wait for the counts).
+  const [rolled, rolledFunnel] = await Promise.all([
+    fetchOverviewInputs(businessId, days).catch(() => null),
+    fetchFunnelConfig(businessId).catch(() => null),
+  ]);
   if (rolled) {
-    const funnel = await fetchFunnelConfig(businessId);
+    const funnel = rolledFunnel || await fetchFunnelConfig(businessId);
     return { ...rolled, messages: [], rollup: true, days, funnelConfig: funnel.stages, funnelSavedIn: funnel.saved };
   }
   const since = new Date(Date.now() - days * 24 * 3600 * 1000).toISOString();
