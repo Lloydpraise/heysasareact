@@ -4,6 +4,7 @@ import { accountUpsert, currentAccountId, withAccountArg } from '../lib/accountS
 import { parseDateTimeLocalInTimeZone } from '../utils/businessTime';
 import { fetchWhatsAppSessions } from './businessService';
 import { findOrCreateContacts } from './contactImport';
+import { loadShared, peekCache } from '../lib/resourceCache';
 
 // ── Big lists ────────────────────────────────────────────────────────────────
 // Supabase returns at most 1,000 rows per request (silently), and an .in('id', [...]) filter with more than a few
@@ -355,13 +356,14 @@ async function fetchDeliveryCountsFromDatabase(businessId) {
 
 // What the campaigns screen has already loaded, kept per business so coming back to it (another tab, another
 // screen and back) shows it at once. The screen refreshes it quietly when it is old.
-const campaignsCache = new Map();
-export const getCachedCampaigns = (businessId) => campaignsCache.get(businessId) || null;
+// Also saved in this browser, so the screen opens at once after a reload too.
+export const getCachedCampaigns = (businessId) => {
+  const hit = businessId ? peekCache(`campaigns:${businessId}`) : null;
+  return hit ? { rows: hit.value, at: hit.at } : null;
+};
 
-export async function fetchCampaigns(businessId) {
-  const rows = await loadCampaigns(businessId);
-  campaignsCache.set(businessId, { rows, at: Date.now() });
-  return rows;
+export function fetchCampaigns(businessId) {
+  return loadShared(`campaigns:${businessId}`, () => loadCampaigns(businessId));
 }
 
 async function loadCampaigns(businessId) {

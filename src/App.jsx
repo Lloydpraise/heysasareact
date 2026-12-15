@@ -10,6 +10,7 @@ import SignupPage from './components/auth/SignupPage';
 import ResetPasswordPage from './components/auth/ResetPasswordPage';
 import InvitePage, { PENDING_INVITE_KEY } from './components/auth/InvitePage';
 import { lazyPage, preloadPages } from './lib/lazyPage';
+import { warmScreens } from './lib/warmData';
 import { PageSkeleton } from './components/shared/Skeleton';
 import { AccountProvider } from './context/AccountContext';
 import { useAuth } from './context/useAuth';
@@ -220,6 +221,8 @@ function AuthenticatedApp() {
   }, []);
 
   useEffect(() => preloadPages(APP_PAGES), []);
+  // And their data: Analytics, Lists and Campaigns are fetched quietly once the first screen is up.
+  useEffect(() => { if (!locked) warmScreens(activeBusinessId); }, [activeBusinessId, locked]);
 
   const Shell = isMobile ? MobileShell : AppShell;
   return (

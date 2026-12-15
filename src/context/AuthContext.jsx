@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { AuthContext } from './auth-context-value';
 import { createBusiness, fetchUserBusinesses } from '../services/businessService';
 import { clearAccountSelection } from '../lib/accountScope';
+import { clearPersistedCache } from '../lib/resourceCache';
 
 function getBusinessId(user) {
   return user?.app_metadata?.business_id
@@ -12,12 +13,18 @@ function getBusinessId(user) {
 
 function persistBusinessId(user, businessIdOverride) {
   const businessId = businessIdOverride || getBusinessId(user);
+  // Screens saved in this browser belong to whoever saved them: another person signing in here starts clean.
+  try {
+    const owner = localStorage.getItem('heysasa:rc-owner');
+    if (user?.id && owner !== user.id) { clearPersistedCache(); localStorage.setItem('heysasa:rc-owner', user.id); }
+  } catch { /* ignore */ }
   if (businessId) {
     localStorage.setItem('business_id', businessId);
     window.currentBusinessId = businessId;
   } else {
     localStorage.removeItem('business_id');
     delete window.currentBusinessId;
+    clearPersistedCache();
   }
   return businessId;
 }
@@ -80,6 +87,7 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('business_id');
     delete window.currentBusinessId;
     clearAccountSelection();
+    clearPersistedCache();
   };
 
   const switchBusiness = useCallback((businessId) => {

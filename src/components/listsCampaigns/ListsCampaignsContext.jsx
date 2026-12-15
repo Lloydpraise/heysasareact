@@ -1,11 +1,10 @@
 // listsCampaigns/ListsCampaignsContext.jsx
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { fetchAutomationRules, fetchLists, subscribeToLists } from '../../services/listsCampaignsService';
+import { fetchLists, subscribeToLists } from '../../services/listsCampaignsService';
 import { MOCK_LISTS } from './constants';
 import { throttledRefresh } from '../../lib/throttledRefresh';
-
-// Lists and rules already loaded earlier in this visit: coming back to the screen shows them at once and refreshes quietly.
-const listsCache = new Map(); // businessId -> { lists, rules, at }
+import { loadShared, peekCache, staleCache } from '../../lib/resourceCache';
+import { FRESH_MS, listsKey, loadRules, rulesKey } from './listsCache';
 
 const DEFAULT_LISTS_CAMPAIGNS_CONTEXT = {
   businessId: null,
@@ -25,11 +24,12 @@ const ListsCampaignsContext = createContext(DEFAULT_LISTS_CAMPAIGNS_CONTEXT);
 export function ListsCampaignsProvider({ children }) {
   const businessId = typeof window !== 'undefined' ? window.localStorage.getItem('business_id') : null;
 
-  const cachedAtMount = businessId ? listsCache.get(businessId) : null;
-  const [ruleStatuses, setRuleStatuses] = useState(cachedAtMount?.rules ?? null);
-  const [lists, setLists] = useState(() => (businessId ? cachedAtMount?.lists ?? null : MOCK_LISTS));
+  const cachedLists = businessId ? peekCache(listsKey(businessId)) : null;
+  const cachedRules = businessId ? peekCache(rulesKey(businessId)) : null;
+  const [ruleStatuses, setRuleStatuses] = useState(cachedRules?.value ?? null);
+  const [lists, setLists] = useState(() => (businessId ? cachedLists?.value ?? null : MOCK_LISTS));
   const [selectedListId, setSelectedListId] = useState(null);
-  const [loading, setLoading] = useState(Boolean(businessId) && !cachedAtMount);
+  const [loading, setLoading] = useState(Boolean(businessId) && !cachedLists);
   const [error, setError] = useState(null);
 
   const setRuleStatus = useCallback((ruleId, update) => {
@@ -37,32 +37,28 @@ export function ListsCampaignsProvider({ children }) {
       ...(current ?? {}),
       [ruleId]: typeof update === 'function' ? update(current?.[ruleId] ?? {}) : update,
     }));
-  }, []);
+    // The saved copy goes stale, so the next visit re-reads the rules instead of showing the old switch.
+    if (businessId) staleCache(rulesKey(businessId));
+  }, [businessId]);
 
   const refetchRules = useCallback(async () => {
     if (!businessId) return;
-    const rows = await fetchAutomationRules(businessId);
-    const byId = {};
-    rows.forEach((r) => {
-      byId[r.rule_id] = { enabled: r.enabled, disabled_at: r.disabled_at, factors: r.factors };
-    });
+    const byId = await loadShared(rulesKey(businessId), () => loadRules(businessId));
     setRuleStatuses(byId);
-    listsCache.set(businessId, { ...(listsCache.get(businessId) || {}), rules: byId, at: Date.now() });
   }, [businessId]);
 
   const refetchLists = useCallback(async () => {
     if (!businessId) return;
-    const rows = await fetchLists(businessId);
+    const rows = await loadShared(listsKey(businessId), () => fetchLists(businessId));
     setLists(rows);
-    listsCache.set(businessId, { ...(listsCache.get(businessId) || {}), lists: rows, at: Date.now() });
   }, [businessId]);
 
   useEffect(() => {
     if (!businessId) {
       return;
     }
-    const cached = listsCache.get(businessId);
-    if (cached?.lists && cached?.rules && Date.now() - cached.at < 60_000) return;   // fresh: nothing to fetch
+    const fresh = (entry) => entry && Date.now() - entry.at < FRESH_MS;
+    if (fresh(peekCache(listsKey(businessId))) && fresh(peekCache(rulesKey(businessId)))) return;   // fresh: nothing to fetch
     Promise.all([refetchRules(), refetchLists()])
       .catch((fetchError) => {
         setError(fetchError);
