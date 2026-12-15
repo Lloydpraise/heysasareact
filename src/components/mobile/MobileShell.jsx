@@ -32,6 +32,7 @@ import { useBusinessList } from '../../hooks/useBusinessList';
 import { getBusinessDisplayName } from '../../utils/businessHelpers';
 import BottomSheet, { SheetRow } from './BottomSheet';
 import { friendlyError } from '../../lib/friendlyError';
+import PasswordInput from '../shared/PasswordInput';
 
 const TABS = [
   { id: 'home', label: 'Home', icon: Home },
@@ -382,8 +383,8 @@ export default function MobileShell({ activeTab, setActiveTab, onBusinessClick, 
         )}
       >
         <form id="m-change-password" onSubmit={handlePasswordChange} className="flex flex-col gap-3 pt-1">
-          <input required minLength="6" type="password" autoComplete="new-password" placeholder="New password" value={password} onChange={(event) => setPassword(event.target.value)} className={inputClass} />
-          <input required minLength="6" type="password" autoComplete="new-password" placeholder="Confirm new password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className={inputClass} />
+          <PasswordInput required minLength="6" autoComplete="new-password" placeholder="New password" value={password} onChange={(event) => setPassword(event.target.value)} className={inputClass} />
+          <PasswordInput required minLength="6" autoComplete="new-password" placeholder="Confirm new password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className={inputClass} />
           {passwordError && <p className="text-sm text-red-600">{passwordError}</p>}
           {passwordMessage && <p className="m-pop-in flex items-center gap-2 text-sm text-green-600"><CheckCircle2 size={16} />{passwordMessage}</p>}
         </form>

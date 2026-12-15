@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowRight, LockKeyhole } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
 import { friendlyError } from '../../lib/friendlyError';
+import PasswordInput from '../shared/PasswordInput';
 
 // Opened from the "set a new password" email. The link signs the person in for this one step, so a new password can
 // be saved straight away.
@@ -41,15 +42,15 @@ export default function ResetPasswordPage() {
             <label className="block text-sm font-semibold text-slate-700">
               New password
               <span className="relative mt-2 block">
-                <LockKeyhole className="absolute left-3 top-3 h-5 w-5 text-slate-400" />
-                <input required type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} className={input} />
+                <LockKeyhole className="pointer-events-none absolute left-3 top-3 z-10 h-5 w-5 text-slate-400" />
+                <PasswordInput required autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} className={input} />
               </span>
             </label>
             <label className="block text-sm font-semibold text-slate-700">
               Type it again
               <span className="relative mt-2 block">
-                <LockKeyhole className="absolute left-3 top-3 h-5 w-5 text-slate-400" />
-                <input required type="password" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} className={input} />
+                <LockKeyhole className="pointer-events-none absolute left-3 top-3 z-10 h-5 w-5 text-slate-400" />
+                <PasswordInput required autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} className={input} />
               </span>
             </label>
             {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
