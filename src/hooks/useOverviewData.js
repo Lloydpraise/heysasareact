@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { loadCached, useCachedResource } from '../lib/resourceCache';
 import { fetchOverviewData, saveFunnelConfig } from '../services/overviewService';
 import { computeOverview } from '../utils/overviewMetrics';
 import { useMessageMetrics } from './useMessageMetrics';
+import { fetchMessageMetrics } from '../services/overviewRollups';
 import { resolvePeriod } from '../utils/analyticsPeriods';
 import { friendlyError } from '../lib/friendlyError';
 import { useReloadOnReconnect } from './useRefreshOnFocus';
@@ -12,30 +14,33 @@ function readPeriod() {
   try { return localStorage.getItem(PERIOD_KEY) || 'this_week'; } catch { return 'this_week'; }
 }
 
+export const overviewKey = (businessId) => `overview-data:${businessId}`;
+
+// Start loading the Overview numbers before the Overview tab is on screen (called by the Analytics page).
+export function preloadOverviewData(businessId) {
+  if (!businessId) return;
+  loadCached(overviewKey(businessId), () => fetchOverviewData(businessId), 60_000).catch(() => {});
+  // The period numbers too (they are remembered for a minute by fetchMessageMetrics).
+  const period = resolvePeriod(readPeriod());
+  fetchMessageMetrics(businessId, period.start, period.end, 130).catch(() => {});
+  fetchMessageMetrics(businessId, period.prevStart, period.prevEnd, 130).catch(() => {});
+}
+
 export function useOverviewData() {
-  const [raw, setRaw] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [periodId, setPeriodIdState] = useState(readPeriod);
   const [savingFunnel, setSavingFunnel] = useState(false);
 
   const businessId = typeof window !== 'undefined' ? (window.currentBusinessId || localStorage.getItem('business_id')) : null;
 
-  const load = useCallback(async () => {
-    if (!businessId) { setError('No business selected yet.'); setLoading(false); return; }
-    setLoading(true);
-    setError(null);
-    try {
-      setRaw(await fetchOverviewData(businessId));
-    } catch (err) {
-      console.error('[useOverviewData] failed:', err);
-      setError(friendlyError(err, "Couldn't load analytics."));
-    } finally {
-      setLoading(false);
-    }
-  }, [businessId]);
-
-  useEffect(() => { load(); }, [load]);
+  // Remembered between visits (and started early by the Analytics page itself), so the Overview tab paints at once.
+  const { data: cachedRaw, error: loadError, reload: load, setData: setRaw } = useCachedResource(
+    businessId ? overviewKey(businessId) : null,
+    useCallback(() => fetchOverviewData(businessId), [businessId]),
+    { maxAge: 60_000 },
+  );
+  const raw = cachedRaw ?? null;
+  const error = !businessId ? 'No business selected yet.' : loadError ? friendlyError(loadError, "Couldn't load analytics.") : null;
+  const loading = !raw && !error;
 
   const setPeriodId = useCallback((id) => {
     setPeriodIdState(id);

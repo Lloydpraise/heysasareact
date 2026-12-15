@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useCachedResource } from '../../lib/resourceCache';
 import { Check, Loader2, MessageCircle, UserRound } from 'lucide-react';
 import AnCard, { SectionLabel } from '../analytics/shared/AnCard';
 import { getOpenHandoffs, resolveHandoff } from '../../services/handoffService';
@@ -10,14 +11,13 @@ import { friendlyError } from '../../lib/friendlyError';
 // Chats the AI handed over to a person. It is the first thing to look at, so it only shows when something is waiting.
 // The owner also gets a WhatsApp message from HeySasa for each one (see Handoff & Closing in the Playground).
 export default function HandoffsCard({ businessId }) {
-  const [items, setItems] = useState(null);
+  const { data: items, reload: load, setData: setItems } = useCachedResource(
+    `handoffs:${businessId}`,
+    useCallback(() => getOpenHandoffs(businessId), [businessId]),
+    { maxAge: 10_000 },
+  );
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
-
-  const load = useCallback(() => getOpenHandoffs(businessId).then(setItems).catch(() => setItems((cur) => cur ?? [])), [businessId]);
-  useEffect(() => {
-    load();
-  }, [load]);
   useRefreshOnFocus(load);
 
   const handled = async (item) => {

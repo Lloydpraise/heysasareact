@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
+import { useCachedResource } from '../../lib/resourceCache';
 import AnCard, { SectionLabel } from '../analytics/shared/AnCard';
 import { fetchTopLeads } from '../../services/setupService';
 import { timeAgo } from '../../utils/leadHelpers';
@@ -9,15 +10,12 @@ import useRefreshOnFocus from '../../hooks/useRefreshOnFocus';
 // The few people to talk to today, each with a short summary so the owner remembers them at a glance.
 // `label` and `emptyText` let setup mode reuse it for "Your first leads", so the owner sees real value early.
 export default function WhoNeedsYou({ businessId, label = 'Who needs you now', emptyText = 'Nobody looks ready to buy right now. HeySasa keeps checking every new message.' }) {
-  const [leads, setLeads] = useState(null);
-
-  const load = useCallback(
-    () => fetchTopLeads(businessId).then(setLeads).catch(() => setLeads((current) => current || [])),
-    [businessId],
+  const { data, error, reload: load } = useCachedResource(
+    `top-leads:${businessId}`,
+    useCallback(() => fetchTopLeads(businessId), [businessId]),
+    { maxAge: 10_000 },
   );
-  useEffect(() => {
-    load();
-  }, [load]);
+  const leads = data ?? (error ? [] : null);
   useRefreshOnFocus(load);
 
   return (

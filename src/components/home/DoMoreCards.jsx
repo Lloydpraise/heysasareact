@@ -2,7 +2,7 @@ import { Megaphone, Package, Sparkles, Users } from 'lucide-react';
 import AnCard, { SectionLabel } from '../analytics/shared/AnCard';
 import { useAssistant } from '../../context/useAssistant';
 import { comma } from '../../utils/analyticsHelpers';
-import { goToTab } from './homeCopy';
+import { goToTab, openCampaigns, openLeadsView } from './homeCopy';
 
 const btn = 'mt-auto inline-flex w-full items-center justify-center rounded-full bg-slate-900 px-3 py-2 text-[12px] font-semibold text-white hover:bg-slate-700 max-md:min-h-[40px]';
 
@@ -25,8 +25,8 @@ export default function DoMoreCards({ summary }) {
   if (!o) return null;
 
   const cards = [];
-  if (o.ad_leads_untouched > 0) cards.push(<Opportunity key="ads" icon={Megaphone} value={comma(o.ad_leads_untouched)} label="ad leads were never followed up" cta="Start a follow-up" onClick={() => goToTab('lists-campaigns')} />);
-  if (o.dormant_leads > 0) cards.push(<Opportunity key="dormant" icon={Users} value={comma(o.dormant_leads)} label="interested people went quiet for 2+ weeks" cta="Win them back" onClick={() => goToTab('lists-campaigns')} />);
+  if (o.ad_leads_untouched > 0) cards.push(<Opportunity key="ads" icon={Megaphone} value={comma(o.ad_leads_untouched)} label="ad leads were never followed up" cta="Start a follow-up" onClick={() => openCampaigns({ listsGroup: 'Ads' })} />);
+  if (o.dormant_leads > 0) cards.push(<Opportunity key="dormant" icon={Users} value={comma(o.dormant_leads)} label="interested people went quiet for 2+ weeks" cta="Win them back" onClick={() => openLeadsView({ view: 'stalled' })} />);
   if (o.products_without_price > 0) cards.push(<Opportunity key="price" icon={Package} value={comma(o.products_without_price)} label="products have no price, so HeySasa cannot quote them" cta="Set prices" onClick={() => goToTab('products')} />);
 
   return (

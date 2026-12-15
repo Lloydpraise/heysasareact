@@ -7,7 +7,7 @@ import DraftCard, { WritingDraft } from './DraftCard';
 import ActionCard, { Pill } from './ActionCard';
 import GuideCard from './GuideCard';
 import ActivityView from './ActivityView';
-import assistantIcon from '../../assets/images/favicon.ico';
+import assistantIcon from '../../assets/images/heysasa-mark.webp';
 import { friendlyError } from '../../lib/friendlyError';
 
 const PENDING = 'pending';

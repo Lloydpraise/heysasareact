@@ -1,4 +1,4 @@
-import logo from '../../assets/images/heysasalogo.png';
+import logo from '../../assets/images/heysasalogo.webp';
 import { useAssistant } from '../../context/useAssistant';
 import './navLock.css';
 

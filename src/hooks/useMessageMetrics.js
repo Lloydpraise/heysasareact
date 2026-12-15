@@ -1,21 +1,26 @@
 import { useEffect, useState } from 'react';
-import { fetchMessageMetrics } from '../services/overviewRollups';
+import { fetchMessageMetrics, peekMessageMetrics } from '../services/overviewRollups';
 import { friendlyError } from '../lib/friendlyError';
 
 // When Home / Analytics got their numbers from the database (raw.rollup), the "active / contacted / replied" figures
 // for the chosen period come from the database too: two small calls (this period and the one before it).
+// They are asked for straight away, at the same time as the main numbers (not after them), because the database
+// functions are installed; if it turns out they are not (raw arrives without rollup), the answer is simply ignored.
 // Returns { metrics, error }. metrics is null while they load, and `undefined` when the data was loaded the old way.
-export function useMessageMetrics(businessId, raw, period) {
-  const rollup = Boolean(raw?.rollup);
-  const key = rollup ? `${businessId}|${period.start.getTime()}|${period.end.getTime()}|${period.prevStart.getTime()}|${period.prevEnd.getTime()}` : '';
+const DEFAULT_DAYS = 130;
+
+export function useMessageMetrics(businessId, raw, period, days = DEFAULT_DAYS) {
+  const oldWay = Boolean(raw) && !raw.rollup;
+  const windowDays = raw?.days || days;
+  const key = businessId && !oldWay ? `${businessId}|${period.start.getTime()}|${period.end.getTime()}|${period.prevStart.getTime()}|${period.prevEnd.getTime()}|${windowDays}` : '';
   const [state, setState] = useState({ key: '', metrics: null, error: null });
 
   useEffect(() => {
-    if (!rollup || !businessId) return undefined;
+    if (!key) return undefined;
     let cancelled = false;
     Promise.all([
-      fetchMessageMetrics(businessId, period.start, period.end, raw.days),
-      fetchMessageMetrics(businessId, period.prevStart, period.prevEnd, raw.days),
+      fetchMessageMetrics(businessId, period.start, period.end, windowDays),
+      fetchMessageMetrics(businessId, period.prevStart, period.prevEnd, windowDays),
     ]).then(([cur, prev]) => {
       if (!cancelled) setState({ key, metrics: cur && prev ? { cur, prev } : null, error: null });
     }).catch((error) => {
@@ -23,8 +28,12 @@ export function useMessageMetrics(businessId, raw, period) {
     });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, businessId, rollup]);
+  }, [key]);
 
-  if (!rollup) return { metrics: undefined, error: null };
-  return state.key === key ? { metrics: state.metrics, error: state.error } : { metrics: null, error: null };
+  if (oldWay) return { metrics: undefined, error: null };
+  if (state.key === key) return { metrics: state.metrics, error: state.error };
+  // Not answered for this period yet: show the remembered numbers (if any) while the fresh ones load, so nothing flashes.
+  const cur = key ? peekMessageMetrics(businessId, period.start, period.end, windowDays) : undefined;
+  const prev = key ? peekMessageMetrics(businessId, period.prevStart, period.prevEnd, windowDays) : undefined;
+  return { metrics: cur && prev ? { cur, prev } : null, error: null };
 }

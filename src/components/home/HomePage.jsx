@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useAuth } from '../../context/useAuth';
 import { fetchWhatsAppSessions, subscribeToWhatsAppSessions } from '../../services/businessService';
 import { startSetup } from '../../services/setupService';
+import { useCachedResource } from '../../lib/resourceCache';
 import SetupMode from './SetupMode';
 import DailyMode from './DailyMode';
 import { isOnboarding } from './setupGate';
@@ -24,24 +25,22 @@ function Scroll({ children }) {
 export default function HomePage({ setup, onFinish }) {
   const { activeBusinessId: businessId } = useAuth();
   const { status, error, refresh } = setup;
-  const [sessions, setSessions] = useState(null);
+  // Remembered between visits, so coming back to Home never waits for the WhatsApp check again.
+  const { data: cachedSessions, reload: loadSessions } = useCachedResource(
+    businessId ? `wa-sessions:${businessId}` : null,
+    () => fetchWhatsAppSessions(businessId).catch(() => []),
+    { maxAge: 60_000 },
+  );
+  const sessions = cachedSessions ?? null;
 
-  const loadSessions = useCallback(async () => {
-    if (!businessId) return;
-    try { setSessions(await fetchWhatsAppSessions(businessId)); }
-    catch { setSessions((current) => current || []); }
-  }, [businessId]);
-
-  useEffect(() => {
-    const first = async () => { await loadSessions(); };
-    first();
-    // Connection changes arrive over realtime (whatsapp_sessions is in the publication) instead of a 30s poll.
-    return subscribeToWhatsAppSessions(businessId, loadSessions);
-  }, [loadSessions, businessId]);
+  // Connection changes arrive over realtime (whatsapp_sessions is in the publication) instead of a 30s poll.
+  useEffect(() => subscribeToWhatsAppSessions(businessId, loadSessions), [loadSessions, businessId]);
   useRefreshOnFocus(loadSessions);
 
   if (!businessId) return <Scroll><div className="py-16 text-center text-sm text-slate-400">Choose a business to begin.</div></Scroll>;
-  if (!status || sessions === null) {
+  // The daily page does not wait for the WhatsApp check: it only colours one pill, which fills in when the answer comes.
+  const daily = status && !isOnboarding(status);
+  if (!status || (sessions === null && !daily)) {
     if (error) {
       return (
         <Scroll>
@@ -66,7 +65,7 @@ export default function HomePage({ setup, onFinish }) {
 
   const retrySetup = async () => { await startSetup(businessId); await refresh(); };
   if (!isOnboarding(status)) {
-    return <Scroll><DailyMode businessId={businessId} connected={sessions.length > 0} status={status} onRetrySetup={retrySetup} /></Scroll>;
+    return <Scroll><DailyMode businessId={businessId} connected={sessions === null ? null : sessions.length > 0} status={status} onRetrySetup={retrySetup} /></Scroll>;
   }
   return <Scroll><SetupMode businessId={businessId} status={status} refresh={refresh} sessions={sessions} refreshSessions={loadSessions} onFinish={onFinish} /></Scroll>;
 }

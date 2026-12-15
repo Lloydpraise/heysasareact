@@ -3,6 +3,7 @@ import { ArrowRight, LockKeyhole, Mail } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
 import { supabase } from '../../lib/supabase';
 import { friendlyError } from '../../lib/friendlyError';
+import PasswordInput from '../shared/PasswordInput';
 
 export default function LoginPage() {
   const { signIn } = useAuth();
@@ -53,8 +54,8 @@ export default function LoginPage() {
           <label className="block text-sm font-semibold text-slate-700">
             Password
             <span className="relative mt-2 block">
-              <LockKeyhole className="absolute left-3 top-3 h-5 w-5 text-slate-400" />
-              <input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-3 outline-none transition focus:border-[#28A745] focus:ring-4 focus:ring-[#28A745]/10" />
+              <LockKeyhole className="pointer-events-none absolute left-3 top-3 z-10 h-5 w-5 text-slate-400" />
+              <PasswordInput required autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-3 outline-none transition focus:border-[#28A745] focus:ring-4 focus:ring-[#28A745]/10" />
             </span>
           </label>
           <div className="-mt-2 text-right">

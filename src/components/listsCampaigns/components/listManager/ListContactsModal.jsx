@@ -4,16 +4,17 @@ import { CheckCircle2, LoaderCircle, Search, X } from 'lucide-react';
 import { fetchListContactsPage } from '../../../../services/listsCampaignsService';
 import { getLeadDisplayName, isLikelyWhatsAppIdentifier, isValidPhoneNumber } from '../../../../utils/leadHelpers';
 import { friendlyError } from '../../../../lib/friendlyError';
+import { loadShared, peekCache } from '../../../../lib/resourceCache';
 
 const PAGE = 50;
 
 // The people in a list, 50 at a time with a search box: a list can hold thousands, and nobody scrolls through all of them.
 export default function ListContactsModal({ open, list, businessId, onClose }) {
-  const [contacts, setContacts] = useState([]);
-  const [total, setTotal] = useState(0);
+  const [contacts, setContacts] = useState(() => peekCache(`list-contacts:${businessId}:${list?.id}`)?.value?.contacts ?? []);
+  const [total, setTotal] = useState(() => peekCache(`list-contacts:${businessId}:${list?.id}`)?.value?.total ?? 0);
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !peekCache(`list-contacts:${businessId}:${list?.id}`));
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -26,18 +27,35 @@ export default function ListContactsModal({ open, list, businessId, onClose }) {
   useEffect(() => {
     if (!open || !list?.id) return undefined;
 
+    // The first 50 people of a list are remembered (in this browser too), so opening it again shows them at once
+    // while a fresh copy loads quietly. Searches are remembered only until the page reloads.
+    const key = debounced.trim()
+      ? `list-search:${businessId}:${list.id}:${debounced.trim().toLowerCase()}`
+      : `list-contacts:${businessId}:${list.id}`;
+    const cached = peekCache(key)?.value;
     let cancelled = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(true);
     setError(null);
-    fetchListContactsPage(businessId, list.id, { search: debounced, limit: PAGE, offset: 0 })
+    if (cached) {
+      setContacts(cached.contacts);
+      setTotal(cached.total);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    loadShared(key, () => fetchListContactsPage(businessId, list.id, { search: debounced, limit: PAGE, offset: 0 }))
       .then(({ contacts: page, total: all }) => {
         if (cancelled) return;
-        setContacts(page);
+        // Keep any extra pages already shown ("Show more") when the fresh first page matches what was there.
+        setContacts((current) => {
+          if (!cached || current.length <= page.length) return page;
+          const fresh = new Set(page.map((contact) => contact.id));
+          return [...page, ...current.slice(page.length).filter((contact) => !fresh.has(contact.id))];
+        });
         setTotal(all);
       })
       .catch((fetchError) => {
-        if (!cancelled) setError(friendlyError(fetchError, 'Could not load this list.'));
+        if (!cancelled && !cached) setError(friendlyError(fetchError, 'Could not load this list.'));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

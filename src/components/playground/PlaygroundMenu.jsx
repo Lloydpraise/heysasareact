@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FileDown, Loader2, MessageSquarePlus, MoreHorizontal, Sparkles, SlidersHorizontal, Swords } from 'lucide-react';
 import { STRESS_TEST_SCENARIOS } from '../../constants/playgroundConfig';
-import { downloadPersonaPackPdf } from '../../utils/downloadPersonaPackPdf';
 import { friendlyError } from '../../lib/friendlyError';
 
 const TIERS = { intelligent: ['Intelligent', '#28A745'], medium: ['Medium', '#FF8C00'], fast: ['Fast', '#94A3B8'] };
@@ -24,13 +23,15 @@ export default function PlaygroundMenu({ businessId, pack, isAuthenticated, show
 
   const close = () => { setOpen(false); setPanel(null); };
 
-  const download = () => {
+  const download = async () => {
     if (!pack) return;
     if (!isAuthenticated || !businessId) {
       showToast?.(!isAuthenticated ? 'Sign in to download the persona pack.' : 'Business context is missing.', 'error');
       return;
     }
     try {
+      // The PDF maker is big, so it is only downloaded when someone asks for a PDF.
+      const { downloadPersonaPackPdf } = await import('../../utils/downloadPersonaPackPdf');
       downloadPersonaPackPdf(pack, businessId);
       showToast?.('Persona pack PDF downloaded.');
     } catch (error) {

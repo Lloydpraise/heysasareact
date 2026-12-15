@@ -1,6 +1,7 @@
 import { mockBalance, mockBusiness, mockMaterials, mockPrefs } from './mockPreferences';
 import { supabase } from '../lib/supabase';
 import { scopeHeaders } from '../lib/accountScope';
+import { loadCached } from '../lib/resourceCache';
 
 const STORAGE_KEY = 'heysasa_preferences_v1';
 // The follow-up settings API runs in followup-engine, separately from the
@@ -62,6 +63,13 @@ function mergeBusinessRow(row) {
         whatsapp_connected: row.whatsapp_connected === true,
       }
     : mockBusiness;
+}
+
+// The same settings, shared by every screen that needs them (Preferences, the campaign builders, the activity log):
+// one request, remembered for a minute. Saving in Preferences updates the remembered copy.
+export const settingsCacheKey = () => `settings:${getBusinessId() || 'none'}`;
+export function getSettingsCached(maxAge = 60_000) {
+  return loadCached(settingsCacheKey(), getSettings, maxAge);
 }
 
 export async function getSettings() {

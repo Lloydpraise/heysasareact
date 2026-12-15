@@ -50,9 +50,13 @@ export async function fetchOverviewData(businessId) {
   if (!supabase) throw new Error('Supabase is not configured.');
 
   // The database does the counting: one call for the leads, wins and products, then one small call per period.
-  const rolled = await fetchOverviewInputs(businessId, MESSAGE_WINDOW_DAYS).catch(() => null);
+  // Both asked at once (the funnel used to wait for the counts).
+  const [rolled, rolledFunnel] = await Promise.all([
+    fetchOverviewInputs(businessId, MESSAGE_WINDOW_DAYS).catch(() => null),
+    fetchFunnelConfig(businessId).catch(() => null),
+  ]);
   if (rolled) {
-    const funnel = await fetchFunnelConfig(businessId);
+    const funnel = rolledFunnel || await fetchFunnelConfig(businessId);
     return { ...rolled, messages: [], rollup: true, days: MESSAGE_WINDOW_DAYS, funnelConfig: funnel.stages, funnelSavedIn: funnel.saved };
   }
 

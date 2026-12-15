@@ -16,13 +16,14 @@ import CampaignRespondersPanel from './CampaignRespondersPanel';
 import AutoCampaignsPanel from './AutoCampaignsPanel';
 import AdPlaybooksPanel from '../../../followupAi/AdPlaybooksPanel';
 import { fetchPlaybooks } from '../../../../services/followupAiService';
+import { loadShared } from '../../../../lib/resourceCache';
 import { buildCampaignPreset } from '../../adCampaignPreset';
 import AnCard from '../../../analytics/shared/AnCard';
 import ViewSwitcher from '../ViewSwitcher';
 import ChatDrawer from '../../../leads/drawers/ChatDrawer';
 import { useIsMobile } from '../../../../hooks/useIsMobile';
 
-export default function CampaignRunnerTab({ onNeedLists, presetListId = null, onPresetHandled, autoRuleToOpen = null, onAutoRuleHandled, onRuleMissing }) {
+export default function CampaignRunnerTab({ onNeedLists, presetListId = null, onPresetHandled, autoRuleToOpen = null, onAutoRuleHandled, onRuleMissing, sectionRequest = null, playbookToOpen = null, onPlaybookHandled }) {
   const { businessId, lists } = useListsCampaigns();
   // Campaigns already loaded earlier in this visit show at once (no skeleton) and are refreshed quietly behind them.
   const [campaigns, setCampaigns] = useState(() => (businessId ? getCachedCampaigns(businessId)?.rows ?? null : MOCK_CAMPAIGNS));
@@ -44,7 +45,8 @@ export default function CampaignRunnerTab({ onNeedLists, presetListId = null, on
   const [reviewCount, setReviewCount] = useState(0);
   const refreshReviewCount = useCallback(() => {
     if (!businessId) return;
-    fetchPlaybooks(businessId)
+    // Shares one request (and the answer) with the Ad playbooks list.
+    loadShared(`playbooks:${businessId}`, () => fetchPlaybooks(businessId))
       .then((rows) => setReviewCount(rows.filter((p) => p.status === 'review').length))
       .catch(() => {});
   }, [businessId]);
@@ -126,6 +128,11 @@ export default function CampaignRunnerTab({ onNeedLists, presetListId = null, on
   useEffect(() => {
     if (autoRuleToOpen) setCampaignSection('auto');
   }, [autoRuleToOpen]);
+
+  // Home asked for one section (for example Ad playbooks, to review a Follow-up AI plan).
+  useEffect(() => {
+    if (sectionRequest?.section) setCampaignSection(sectionRequest.section);
+  }, [sectionRequest]);
 
   useEffect(() => {
     if (!businessId) return undefined;
@@ -288,7 +295,14 @@ export default function CampaignRunnerTab({ onNeedLists, presetListId = null, on
         />
       )}
 
-      {campaignSection === 'adai' && <AdPlaybooksPanel businessId={businessId} onChanged={() => { refreshReviewCount(); refetch(); }} />}
+      {campaignSection === 'adai' && (
+        <AdPlaybooksPanel
+          businessId={businessId}
+          onChanged={() => { refreshReviewCount(); refetch(); }}
+          openPlaybookId={playbookToOpen}
+          onOpenPlaybookHandled={onPlaybookHandled}
+        />
+      )}
 
       {campaignSection === 'active' && currentCampaigns.length === 0 && (
         <div className="flex min-h-[280px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 text-center">

@@ -1,6 +1,6 @@
 import { Bot, Send, Wallet, Wifi, WifiOff } from 'lucide-react';
 import { comma } from '../../utils/analyticsHelpers';
-import { goToTab, openPreferences } from './homeCopy';
+import { goToTab, openCampaigns, openPreferences } from './homeCopy';
 
 const DOT = {
   green: 'bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.18)]',
@@ -33,15 +33,15 @@ export default function RightNowCard({ summary, connected }) {
   return (
     <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
       <Pill
-        icon={connected ? Wifi : WifiOff} label="WhatsApp"
-        state={connected ? 'Connected' : 'Disconnected'} tone={connected ? 'green' : 'red'}
+        icon={connected === false ? WifiOff : Wifi} label="WhatsApp"
+        state={connected === null ? '–' : connected ? 'Connected' : 'Disconnected'} tone={connected === null ? 'grey' : connected ? 'green' : 'red'}
         onClick={() => openPreferences('whatsapp')}
       />
       <Pill
         icon={Send} label="Follow-ups"
         state={!live ? '–' : live.followups_on ? (live.queued_now ? `${comma(live.queued_now)} queued` : 'On') : 'Paused'}
         tone={!live ? 'grey' : live.followups_on ? 'green' : 'amber'}
-        onClick={() => goToTab('lists-campaigns')}
+        onClick={() => openCampaigns({ section: 'active' })}
       />
       <Pill
         icon={Bot} label="Chat AI"

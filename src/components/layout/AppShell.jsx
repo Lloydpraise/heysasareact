@@ -1,8 +1,8 @@
 import { createPortal } from 'react-dom';
 import { PAGE_NAMES } from '../../constants/names';
 import { useEffect, useRef, useState } from 'react';
-import logo from '../../assets/images/heysasalogo.png';
-import logoMark from '../../assets/images/favicon.ico';
+import logo from '../../assets/images/heysasalogo.webp';
+import logoMark from '../../assets/images/heysasa-mark.webp';
 import { 
   BarChart3, 
   Home, 
@@ -131,9 +131,9 @@ export default function AppShell({ activeTab, setActiveTab, onBusinessClick, loc
       {/* Background Noise & Mesh Gradient */}
       <div className="fixed top-0 left-0 w-full h-full pointer-events-none -z-20 opacity-25 dark:opacity-[0.06] bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] [background-size:16px_16px]"></div>
       <div className="fixed top-0 left-0 w-full h-full -z-10 overflow-hidden bg-[var(--app-bg)]">
-        <div className="absolute rounded-full blur-[120px] opacity-35 dark:opacity-[0.16] animate-pulse bg-[#28A745] w-[45vw] h-[45vw] -top-[10vw] -left-[10vw]"></div>
-        <div className="absolute rounded-full blur-[120px] opacity-25 dark:opacity-[0.08] bg-[#FF8C00] w-[30vw] h-[30vw] top-[15vw] -right-[5vw]"></div>
-        <div className="absolute rounded-full blur-[120px] opacity-35 dark:opacity-[0.1] bg-[#86efac] w-[35vw] h-[35vw] -bottom-[10vw] left-[15vw]"></div>
+        {/* The same soft colour glows, drawn as plain gradients. They used to be three huge blurred circles (one of them
+            pulsing), which made the browser repaint the whole background on every frame and made scrolling stutter. */}
+        <div className="absolute inset-0 opacity-35 dark:opacity-[0.12] bg-[radial-gradient(circle_at_12%_8%,rgba(40,167,69,0.55),transparent_38%),radial-gradient(circle_at_92%_30%,rgba(255,140,0,0.4),transparent_30%),radial-gradient(circle_at_35%_100%,rgba(134,239,172,0.6),transparent_38%)]" />
       </div>
 
       {/* Mobile Overlay */}

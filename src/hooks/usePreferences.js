@@ -1,6 +1,7 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
+import { loadCached, peekCache, writeCache } from '../lib/resourceCache';
 import { mockPrefs } from '../services/mockPreferences';
-import { getSettings, saveSettings } from '../services/settingsService';
+import { getSettings, saveSettings, settingsCacheKey } from '../services/settingsService';
 
 function cloneValue(value) {
   if (value === undefined) return undefined;
@@ -25,23 +26,30 @@ function areValuesEqual(left, right) {
   return leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && areValuesEqual(left[key], right[key]));
 }
 
+const settingsKey = settingsCacheKey;
+
+// The settings last loaded in this visit show at once when Preferences is opened again; a fresh copy is fetched
+// behind them (at most every 30 s) and only replaces what is on screen if the owner has not started editing.
 export function usePreferences() {
-  const [prefs, setPrefs] = useState(mockPrefs);
-  const [business, setBusiness] = useState(null);
-  const [savedPrefs, setSavedPrefs] = useState(mockPrefs);
-  const [savedBusiness, setSavedBusiness] = useState(null);
+  const [cached] = useState(() => peekCache(settingsKey())?.value);
+  const [prefs, setPrefs] = useState(() => cached?.prefs ?? mockPrefs);
+  const [business, setBusiness] = useState(() => cached?.business ?? null);
+  const [savedPrefs, setSavedPrefs] = useState(() => cloneValue(cached?.prefs ?? mockPrefs));
+  const [savedBusiness, setSavedBusiness] = useState(() => cloneValue(cached?.business ?? null));
   const [isSaving, setIsSaving] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!cached);
   const [loadError, setLoadError] = useState(null);
   const [initialLoadError, setInitialLoadError] = useState(null);
 
   const isDirty = !areValuesEqual(prefs, savedPrefs) || !areValuesEqual(business, savedBusiness);
+  const dirtyRef = useRef(false);
+  useEffect(() => { dirtyRef.current = isDirty; }, [isDirty]);
 
   useEffect(() => {
     let mounted = true;
-    getSettings()
+    loadCached(settingsKey(), getSettings, 30_000)
       .then((settings) => {
-        if (mounted) {
+        if (mounted && !dirtyRef.current) {
           setPrefs(settings.prefs);
           setBusiness(settings.business);
           setSavedPrefs(cloneValue(settings.prefs));
@@ -72,8 +80,9 @@ export function usePreferences() {
     setIsSaving(true);
     setLoadError(null);
     try {
-      const settings = await getSettings();
-      await saveSettings({ ...settings, prefs, business });
+      // Saves straight away (it used to re-read all settings first, which added a full round trip to every save).
+      const saved = await saveSettings({ prefs, business });
+      writeCache(settingsKey(), saved);
       setSavedPrefs(cloneValue(prefs));
       setSavedBusiness(cloneValue(business));
       setIsSaving(false);

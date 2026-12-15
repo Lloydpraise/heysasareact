@@ -26,6 +26,14 @@ import { friendlyError } from '../../lib/friendlyError';
 // Phone: a list of sections; tapping one opens it as its own screen that slides
 // in (Back button / arrow returns to the list) with a Save bar that stays put.
 // `startInSection` lets other screens (e.g. Business settings) skip the list.
+function SectionSkeleton() {
+  return (
+    <div className="space-y-3" aria-busy="true" aria-label="Loading">
+      {[0, 1, 2].map((i) => <div key={i} className="h-20 animate-pulse rounded-2xl bg-slate-100 motion-reduce:animate-none" />)}
+    </div>
+  );
+}
+
 export default function PreferencesPage({ initialSection = 'followup', startInSection = false }) {
   // Billing belongs to owners and admins; members only see the sections for their accounts.
   const { isAdmin } = useAccount();
@@ -33,7 +41,7 @@ export default function PreferencesPage({ initialSection = 'followup', startInSe
   const [activeSection, setActiveSection] = useState(!isAdmin && initialSection === 'billing' ? 'followup' : initialSection);
   const [mobileSectionOpen, setMobileSectionOpen] = useState(startInSection);
   const isMobile = useIsMobile();
-  const { prefs, business, updatePref, updateBusiness, savePrefs, isSaving, loadError, isDirty } = usePreferences();
+  const { prefs, business, updatePref, updateBusiness, savePrefs, isSaving, isLoading, loadError, isDirty } = usePreferences();
   const materialsState = useMaterials();
   const { toast, showToast } = useToast();
   const hasUnsavedChanges = isDirty || materialsState.isDirty;
@@ -54,9 +62,12 @@ export default function PreferencesPage({ initialSection = 'followup', startInSe
     if (!hasUnsavedChanges || isSaving) return;
 
     try {
-      await savePrefs();
-      await saveMaterials(materialsState.materials);
-      materialsState.markSaved();
+      // Only what changed is sent, so a one-switch change is one quick save.
+      if (isDirty) await savePrefs();
+      if (materialsState.isDirty) {
+        await saveMaterials(materialsState.materials);
+        materialsState.markSaved();
+      }
       showToast('Preferences saved successfully.');
       navigator.vibrate?.(10);
     } catch (error) {
@@ -65,6 +76,9 @@ export default function PreferencesPage({ initialSection = 'followup', startInSe
   };
 
   const renderSection = () => {
+    // First visit only: a quiet placeholder instead of sample values that then jump to the real ones.
+    const waiting = (activeSection === 'materials' ? materialsState.isLoading : isLoading) && ['followup', 'business', 'materials'].includes(activeSection);
+    if (waiting) return <SectionSkeleton />;
     switch (activeSection) {
       case 'followup':
         return <FollowupSection prefs={prefs} updatePref={updatePref} />;
@@ -93,7 +107,7 @@ export default function PreferencesPage({ initialSection = 'followup', startInSe
   const body = (
     <>
       {loadError && <p className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{friendlyError(loadError, 'Could not load preferences.')}</p>}
-      {!business?.name && (
+      {!isLoading && !business?.name && (
         <NotificationStrip>Please configure your preferences below to ensure HeySasa works on your business as you want it!</NotificationStrip>
       )}
       <div id={`preferences-section-${activeSection}`} className="scroll-mt-24">
@@ -109,7 +123,7 @@ export default function PreferencesPage({ initialSection = 'followup', startInSe
         <div className="m-scroll min-h-0 flex-1 px-4 pb-6 pt-5">
           <h1 className="text-[24px] font-extrabold leading-tight tracking-tight text-slate-900">Preferences</h1>
           <p className="mb-4 mt-0.5 text-[13.5px] text-slate-500">Tune how HeySasa works for your business.</p>
-          {!business?.name && (
+          {!isLoading && !business?.name && (
             <NotificationStrip>Set up your business details so HeySasa can work the way you want.</NotificationStrip>
           )}
           <div className="flex flex-col gap-2.5">

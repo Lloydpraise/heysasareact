@@ -1,37 +1,46 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Image as ImageIcon } from 'lucide-react';
+import { ChevronRight, Image as ImageIcon } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { DATA_ISSUE_TEXT, PLAYBOOK_STATUS, effectiveAd, fetchPlaybooks } from '../../services/followupAiService';
 import AnCard from '../analytics/shared/AnCard';
 import AdEditorDrawer from './AdEditorDrawer';
-import PlaybookReview from './PlaybookReview';
+import PlaybookDrawer from './PlaybookDrawer';
 import { friendlyError } from '../../lib/friendlyError';
+import { useCachedResource } from '../../lib/resourceCache';
 
-// One card per ad: what the Follow-up AI wrote for it, waiting for the owner's approval.
-// (Until the Home section exists, this is where approvals live.)
-export default function AdPlaybooksPanel({ businessId, onChanged }) {
-  const [playbooks, setPlaybooks] = useState(null);
+const loadApprovalDefault = async (businessId) => {
+  if (!supabase || !businessId) return 'granular';
+  const { data } = await supabase.from('businesses').select('followup_approval_default').eq('business_id', businessId).maybeSingle();
+  return data?.followup_approval_default || 'granular';
+};
+
+// One compact card per ad: what the Follow-up AI wrote for it, waiting for the owner's approval.
+// "Review" opens the whole plan in a drawer (side drawer on computers, full page on phones), so the list stays short.
+// openPlaybookId: a playbook another screen (Home's "Read first") asked to open straight away.
+export default function AdPlaybooksPanel({ businessId, onChanged, openPlaybookId = null, onOpenPlaybookHandled }) {
   const [openId, setOpenId] = useState(null);
   const [editing, setEditing] = useState(null);
-  const [approvalDefault, setApprovalDefault] = useState('granular');
-  const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
-    try {
-      setPlaybooks(await fetchPlaybooks(businessId));
-    } catch (e) {
-      setError(friendlyError(e, 'Could not load ad playbooks.'));
-      setPlaybooks((current) => current || []);
-    }
-  }, [businessId]);
+  // Remembered between visits (and shared with the "Ad playbooks" count above), so the list shows at once.
+  const { data: rows, error: loadError, reload: load } = useCachedResource(
+    businessId ? `playbooks:${businessId}` : null,
+    useCallback(() => fetchPlaybooks(businessId), [businessId]),
+    { maxAge: 15_000 },
+  );
+  const playbooks = rows ?? (loadError ? [] : null);
+  const error = loadError ? friendlyError(loadError, 'Could not load ad playbooks.') : '';
+  const { data: approvalDefault = 'granular' } = useCachedResource(
+    businessId ? `approval-default:${businessId}` : null,
+    useCallback(() => loadApprovalDefault(businessId), [businessId]),
+    { maxAge: 300_000 },
+  );
 
-  useEffect(() => { load(); }, [load]);
-
+  // Home asked for one playbook: open it as soon as the list has it.
   useEffect(() => {
-    if (!supabase || !businessId) return;
-    supabase.from('businesses').select('followup_approval_default').eq('business_id', businessId).maybeSingle()
-      .then(({ data }) => { if (data?.followup_approval_default) setApprovalDefault(data.followup_approval_default); });
-  }, [businessId]);
+    if (!openPlaybookId || !playbooks) return;
+    if (playbooks.some((p) => String(p.id) === String(openPlaybookId))) setOpenId(openPlaybookId);
+    onOpenPlaybookHandled?.();
+  }, [openPlaybookId, playbooks, onOpenPlaybookHandled]);
 
   // while the AI is still writing, check back
   useEffect(() => {
@@ -39,6 +48,8 @@ export default function AdPlaybooksPanel({ businessId, onChanged }) {
     const timer = setInterval(load, 8000);
     return () => clearInterval(timer);
   }, [playbooks, load]);
+
+  const openPlaybook = playbooks?.find((p) => String(p.id) === String(openId)) || null;
 
   if (!playbooks) return <div className="py-8 text-center text-sm text-slate-400">Loading…</div>;
 
@@ -60,10 +71,10 @@ export default function AdPlaybooksPanel({ businessId, onChanged }) {
         const status = PLAYBOOK_STATUS[pb.status] || PLAYBOOK_STATUS.pending;
         const reviewable = ['review', 'active'].includes(pb.status);
         return (
-          <AnCard key={pb.id}>
-            <div className="flex items-start gap-3">
+          <AnCard key={pb.id} className="!p-0">
+            <div className="flex items-start gap-3 p-3 sm:p-4">
               {ad.thumbnail ? (
-                <img src={ad.thumbnail} alt="" className="h-14 w-14 flex-shrink-0 rounded-lg object-cover" />
+                <img src={ad.thumbnail} alt="" loading="lazy" className="h-14 w-14 flex-shrink-0 rounded-lg object-cover" />
               ) : (
                 <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-300"><ImageIcon size={20} /></div>
               )}
@@ -82,22 +93,26 @@ export default function AdPlaybooksPanel({ businessId, onChanged }) {
                 )}
               </div>
               <div className="flex flex-shrink-0 flex-col gap-1.5">
-                <button type="button" onClick={() => setEditing(pb)} className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50">Edit ad</button>
+                <button type="button" onClick={() => setEditing(pb)} className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 max-md:min-h-[36px]">Edit ad</button>
                 {reviewable && (
-                  <button type="button" onClick={() => setOpenId(openId === pb.id ? null : pb.id)} className="rounded-lg bg-[#28A745] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#218838]">
-                    {openId === pb.id ? 'Hide' : 'Review'}
+                  <button type="button" onClick={() => setOpenId(pb.id)} className="inline-flex items-center justify-center gap-0.5 rounded-lg bg-[#28A745] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#218838] max-md:min-h-[36px]">
+                    Review <ChevronRight size={12} aria-hidden="true" />
                   </button>
                 )}
               </div>
             </div>
-            {openId === pb.id && reviewable && (
-              <div className="mt-3 border-t border-slate-100 pt-3">
-                <PlaybookReview playbook={pb} businessId={businessId} approvalDefault={approvalDefault} onChanged={() => { load(); onChanged?.(); }} />
-              </div>
-            )}
           </AnCard>
         );
       })}
+
+      <PlaybookDrawer
+        playbook={openPlaybook}
+        businessId={businessId}
+        approvalDefault={approvalDefault}
+        onClose={() => setOpenId(null)}
+        onEditAd={(pb) => setEditing(pb)}
+        onChanged={() => { load(); onChanged?.(); }}
+      />
 
       <AdEditorDrawer
         open={Boolean(editing)}

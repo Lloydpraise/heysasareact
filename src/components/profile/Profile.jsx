@@ -5,6 +5,7 @@ import { useAuth } from '../../context/useAuth';
 import { useTheme } from '../../context/useTheme';
 import { getBusinessDisplayName } from '../../utils/businessHelpers';
 import { friendlyError } from '../../lib/friendlyError';
+import PasswordInput from '../shared/PasswordInput';
 
 export default function Profile() {
   const { user, signOut, updatePassword, activeBusinessId, getBusinesses, switchBusiness, addBusiness } = useAuth();
@@ -114,8 +115,8 @@ export default function Profile() {
           <form onSubmit={handlePasswordChange} onClick={(event) => event.stopPropagation()} className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
             <h2 className="text-lg font-bold">Change password</h2>
             <div className="mt-5 space-y-3">
-              <input required minLength="6" type="password" placeholder="New password" value={password} onChange={(event) => setPassword(event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 px-3 outline-none focus:border-[#28A745]" />
-              <input required minLength="6" type="password" placeholder="Confirm new password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 px-3 outline-none focus:border-[#28A745]" />
+              <PasswordInput required minLength="6" placeholder="New password" value={password} onChange={(event) => setPassword(event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 px-3 outline-none focus:border-[#28A745]" />
+              <PasswordInput required minLength="6" placeholder="Confirm new password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 px-3 outline-none focus:border-[#28A745]" />
             </div>
             {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
             {message && <p className="mt-3 flex items-center gap-2 text-sm text-green-600"><CheckCircle2 className="h-4 w-4" />{message}</p>}

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchBillingOverview, getTopUpUrl } from '../services/billingService';
+import { currentAccountId } from '../lib/accountScope';
+import { loadCached, loadShared, peekCache } from '../lib/resourceCache';
 import useRefreshOnFocus from './useRefreshOnFocus';
 import { friendlyError } from '../lib/friendlyError';
 
@@ -11,14 +13,17 @@ const REFRESH_MS = 60_000;
 // topUp(): opens the top-up link (VITE_TOPUP_URL). Returns false when no link is configured yet,
 // so the UI can say "coming soon" instead of doing nothing.
 export function useBilling(businessId = null) {
-  const [overview, setOverview] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // Remembered between visits and shared between the cards that show the balance (one request, not one per card).
+  const cacheKey = `billing:${businessId || localStorage.getItem('business_id')}:${currentAccountId() || ''}`;
+  const [overview, setOverview] = useState(() => peekCache(cacheKey)?.value ?? null);
+  const [loading, setLoading] = useState(() => !peekCache(cacheKey));
   const [error, setError] = useState(null);
 
-  const load = useCallback(async ({ silent = false } = {}) => {
-    if (!silent) setLoading(true);
+  const load = useCallback(async ({ silent = false, maxAge = 0 } = {}) => {
+    if (!silent && !peekCache(cacheKey)) setLoading(true);
     try {
-      setOverview(await fetchBillingOverview(businessId));
+      const fetcher = () => fetchBillingOverview(businessId);
+      setOverview(await (maxAge ? loadCached(cacheKey, fetcher, maxAge) : loadShared(cacheKey, fetcher)));
       setError(null);
     } catch (e) {
       console.error('[useBilling] load failed:', e);
@@ -26,10 +31,10 @@ export function useBilling(businessId = null) {
     } finally {
       setLoading(false);
     }
-  }, [businessId]);
+  }, [businessId, cacheKey]);
 
   useEffect(() => {
-    load();
+    load({ maxAge: 30_000 });   // a balance read in the last 30 s is reused as is
   }, [load]);
   useRefreshOnFocus(() => load({ silent: true }), REFRESH_MS);
 

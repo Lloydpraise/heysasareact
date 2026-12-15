@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useCachedResource } from '../../../lib/resourceCache';
 import { Image as ImageIcon, Pencil } from 'lucide-react';
 import { useAnalyticsContext } from '../../../context/AnalyticsContext';
 import { pct, comma } from '../../../utils/analyticsHelpers';
@@ -14,16 +15,14 @@ import { effectiveAd, fetchPlaybooks, getBusinessId } from '../../../services/fo
 export default function Ads() {
   const { data, openDrawer, closeDrawer } = useAnalyticsContext();
   const businessId = getBusinessId();
-  const [playbooks, setPlaybooks] = useState({});
+  // The owner's ad corrections, shared with (and remembered like) the Follow-up AI playbooks list.
+  const { data: playbookRows, reload: loadPlaybooks } = useCachedResource(
+    businessId ? `playbooks:${businessId}` : null,
+    useCallback(() => fetchPlaybooks(businessId), [businessId]),
+    { maxAge: 60_000 },
+  );
+  const playbooks = useMemo(() => Object.fromEntries((playbookRows || []).map((p) => [p.ad_id, p])), [playbookRows]);
   const [editingAd, setEditingAd] = useState(null);
-
-  const loadPlaybooks = () => {
-    if (!businessId) return;
-    fetchPlaybooks(businessId)
-      .then((rows) => setPlaybooks(Object.fromEntries(rows.map((p) => [p.ad_id, p]))))
-      .catch(() => {});
-  };
-  useEffect(loadPlaybooks, [businessId]);
 
   if (!data) return null;
 

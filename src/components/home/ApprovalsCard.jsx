@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useCachedResource } from '../../lib/resourceCache';
 import { CheckCircle2 } from 'lucide-react';
 import AnCard, { SectionLabel } from '../analytics/shared/AnCard';
 import { applySwitches, approveMessageGroup, approvePlaybookPlan, getHomeApprovals, getSetupDefaults } from '../../services/setupService';
-import { goToTab } from './homeCopy';
+import { openLeadsView, openPlaybook } from './homeCopy';
 import HelpGuide from './guides/HelpGuide';
 import useRefreshOnFocus from '../../hooks/useRefreshOnFocus';
 import { friendlyError } from '../../lib/friendlyError';
@@ -12,26 +13,24 @@ const quiet = 'rounded-full px-3 py-2 text-sm font-medium text-slate-500 hover:t
 
 // "Approve your follow-ups": one card per plan and one button per card, not one per lead.
 export default function ApprovalsCard({ businessId, onChanged }) {
-  const [data, setData] = useState(null);
-  const [followupsOn, setFollowupsOn] = useState(null);
   const [busyKey, setBusyKey] = useState('');
   const [note, setNote] = useState('');
-  const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
 
-  const load = useCallback(async () => {
-    try {
+  // Remembered between visits, so the card shows at once and refreshes quietly.
+  const { data: loaded, error: loadError, reload: load } = useCachedResource(
+    `home-approvals:${businessId}`,
+    useCallback(async () => {
       const [approvals, defaults] = await Promise.all([getHomeApprovals(businessId), getSetupDefaults(businessId)]);
-      setData(approvals);
-      setFollowupsOn(defaults.followups.on);
-      setError('');
-    } catch (e) { setError(friendlyError(e)); setData((current) => current || { groups: [] }); }
-  }, [businessId]);
-
-  useEffect(() => {
-    const first = async () => { await load(); };
-    first();
-  }, [load]);
+      return { approvals, followupsOn: defaults.followups.on };
+    }, [businessId]),
+    { maxAge: 5_000 },
+  );
   useRefreshOnFocus(load);
+  const data = loaded?.approvals ?? (loadError ? { groups: [] } : null);
+  const followupsOn = loaded ? loaded.followupsOn : null;
+  const error = actionError || (loadError ? friendlyError(loadError) : '');
+  const setError = setActionError;
 
   const approve = async (group) => {
     setBusyKey(group.key); setError(''); setNote('');
@@ -90,9 +89,11 @@ export default function ApprovalsCard({ businessId, onChanged }) {
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <button type="button" className={quiet} onClick={() => (group.kind === 'playbook' && group.ad_id
-                  ? window.dispatchEvent(new CustomEvent('heysasa:open-campaign', { detail: { adKey: String(group.ad_id) } }))
-                  : goToTab('lists-campaigns'))}>Read first</button>
+                {/* "Read first" opens the thing itself: a plan opens its playbook (in a drawer, in Campaigns > Ad playbooks);
+                    messages open the "to approve" list on Leads, where each message can be read and edited. */}
+                <button type="button" className={quiet} onClick={() => (group.kind === 'playbook'
+                  ? openPlaybook(group.playbook_id)
+                  : openLeadsView({ drawer: 'approvals' }))}>Read first</button>
                 <button type="button" className={primary} disabled={busyKey === group.key} onClick={() => approve(group)}>
                   {group.kind === 'playbook' ? 'Approve plan' : `Approve ${Math.max(0, group.count - group.blocked)}`}
                 </button>

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, Mail, Phone } from 'lucide-react';
-import logo from '../../assets/images/heysasalogo.png';
+import logo from '../../assets/images/heysasalogo.webp';
 import whatsappIcon from '../../assets/images/whatsappicon.svg';
 import { Footer } from '../landing/sections/FinalCtaAndFooter';
 import termsMarkdown from '../../../policies/terms.md?raw';

@@ -4,6 +4,7 @@ import { accountUpsert, currentAccountId, withAccountArg } from '../lib/accountS
 import { parseDateTimeLocalInTimeZone } from '../utils/businessTime';
 import { fetchWhatsAppSessions } from './businessService';
 import { findOrCreateContacts } from './contactImport';
+import { loadShared, peekCache } from '../lib/resourceCache';
 
 // ── Big lists ────────────────────────────────────────────────────────────────
 // Supabase returns at most 1,000 rows per request (silently), and an .in('id', [...]) filter with more than a few
@@ -355,25 +356,27 @@ async function fetchDeliveryCountsFromDatabase(businessId) {
 
 // What the campaigns screen has already loaded, kept per business so coming back to it (another tab, another
 // screen and back) shows it at once. The screen refreshes it quietly when it is old.
-const campaignsCache = new Map();
-export const getCachedCampaigns = (businessId) => campaignsCache.get(businessId) || null;
+// Also saved in this browser, so the screen opens at once after a reload too.
+export const getCachedCampaigns = (businessId) => {
+  const hit = businessId ? peekCache(`campaigns:${businessId}`) : null;
+  return hit ? { rows: hit.value, at: hit.at } : null;
+};
 
-export async function fetchCampaigns(businessId) {
-  const rows = await loadCampaigns(businessId);
-  campaignsCache.set(businessId, { rows, at: Date.now() });
-  return rows;
+export function fetchCampaigns(businessId) {
+  return loadShared(`campaigns:${businessId}`, () => loadCampaigns(businessId));
 }
 
 async function loadCampaigns(businessId) {
-  const { data: campaigns, error } = await supabase
-    .from('v_campaign_summary')
-    .select('*')
-    .eq('business_id', businessId);
+  // The campaign list and the delivery counts do not depend on each other, so both are asked for at once.
+  const [{ data: campaigns, error }, countsFromDatabase] = await Promise.all([
+    supabase.from('v_campaign_summary').select('*').eq('business_id', businessId),
+    fetchDeliveryCountsFromDatabase(businessId),
+  ]);
   if (error) throw error;
 
   if (!campaigns?.length) return [];
 
-  let deliveryCounts = await fetchDeliveryCountsFromDatabase(businessId);
+  let deliveryCounts = countsFromDatabase;
   if (!deliveryCounts) {
     // The database function is not installed yet: count every queued message here, 1000 at a time.
     deliveryCounts = new Map();
@@ -393,17 +396,14 @@ async function loadCampaigns(businessId) {
     }
   }
 
-  const { data: allSteps, error: stepsError } = await supabase
-    .from('v_campaign_step_summary')
-    .select('*')
-    .in('campaign_id', campaigns.map((c) => c.campaign_id));
-  if (stepsError) throw stepsError;
-
+  // Steps and kinds both only need the campaign ids: asked for together.
   // v_campaign_summary doesn't expose kind/rule_id; auto-campaigns are shown under the Auto tab.
-  const { data: kindRows } = await supabase
-    .from('campaigns')
-    .select('id, kind, rule_id')
-    .in('id', campaigns.map((c) => c.campaign_id));
+  const ids = campaigns.map((c) => c.campaign_id);
+  const [{ data: allSteps, error: stepsError }, { data: kindRows }] = await Promise.all([
+    supabase.from('v_campaign_step_summary').select('*').in('campaign_id', ids),
+    supabase.from('campaigns').select('id, kind, rule_id').in('id', ids),
+  ]);
+  if (stepsError) throw stepsError;
   const kindById = new Map((kindRows || []).map((r) => [r.id, r]));
 
   return campaigns.map((row) => {

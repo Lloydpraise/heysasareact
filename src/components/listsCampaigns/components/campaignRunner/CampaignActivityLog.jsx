@@ -7,7 +7,7 @@ import {
   EVENT_TYPE_LABELS,
 } from '../../../../services/listsCampaignsService';
 import { throttledRefresh } from '../../../../lib/throttledRefresh';
-import { getSettings } from '../../../../services/settingsService';
+import { getSettingsCached as getSettings } from '../../../../services/settingsService';
 import { friendlyError } from '../../../../lib/friendlyError';
 
 const STATUS_STYLES = {

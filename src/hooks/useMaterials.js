@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
+import { loadCached, peekCache, writeCache } from '../lib/resourceCache';
 import { mockMaterials } from '../services/mockPreferences';
 import { getMaterials } from '../services/settingsService';
 
@@ -25,10 +26,14 @@ function areValuesEqual(left, right) {
   return leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && areValuesEqual(left[key], right[key]));
 }
 
+const materialsKey = () => `materials:${(typeof window !== 'undefined' && (window.currentBusinessId || localStorage.getItem('business_id'))) || 'none'}`;
+
+// Like usePreferences: remembered between visits, refreshed behind the scenes, never overwriting unsaved edits.
 export function useMaterials() {
-  const [materials, setMaterials] = useState(mockMaterials);
-  const [savedMaterials, setSavedMaterials] = useState(mockMaterials);
-  const [isLoading, setIsLoading] = useState(true);
+  const [cached] = useState(() => peekCache(materialsKey())?.value);
+  const [materials, setMaterials] = useState(() => cached ?? mockMaterials);
+  const [savedMaterials, setSavedMaterials] = useState(() => cloneValue(cached ?? mockMaterials));
+  const [isLoading, setIsLoading] = useState(!cached);
   const [loadError, setLoadError] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [formData, setFormData] = useState({ 
@@ -40,12 +45,14 @@ export function useMaterials() {
   });
 
   const isDirty = !areValuesEqual(materials, savedMaterials);
+  const dirtyRef = useRef(false);
+  useEffect(() => { dirtyRef.current = isDirty; }, [isDirty]);
 
   useEffect(() => {
     let mounted = true;
-    getMaterials()
+    loadCached(materialsKey(), getMaterials, 30_000)
       .then((savedMaterialsFromDb) => {
-        if (mounted) {
+        if (mounted && !dirtyRef.current) {
           setMaterials(savedMaterialsFromDb);
           setSavedMaterials(cloneValue(savedMaterialsFromDb));
           setIsLoading(false);
@@ -94,6 +101,7 @@ export function useMaterials() {
 
   const markSaved = useCallback(() => {
     setSavedMaterials(cloneValue(materials));
+    writeCache(materialsKey(), cloneValue(materials));
   }, [materials]);
 
   return {

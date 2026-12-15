@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, Info } from 'lucide-react';
-import logo from '../../../assets/images/heysasalogo.png';
+import logo from '../../../assets/images/heysasalogo.webp';
 
 // --- Grey areas from the ChatGPT draft, and the call I made on each ---
 // 1. Growth's "Free AI messages" cell was blank/starred in the draft, while

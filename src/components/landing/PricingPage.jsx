@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import logo from '../../assets/images/heysasalogo.png';
+import logo from '../../assets/images/heysasalogo.webp';
 import Pricing from './sections/Pricing';
 import { Footer } from './sections/FinalCtaAndFooter';
 import WaitlistModal from './WaitlistModal';
