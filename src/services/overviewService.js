@@ -52,7 +52,9 @@ export async function fetchOverviewData(businessId) {
   // The database does the counting: one call for the leads, wins and products, then one small call per period.
   // Both asked at once (the funnel used to wait for the counts).
   const [rolled, rolledFunnel] = await Promise.all([
-    fetchOverviewInputs(businessId, MESSAGE_WINDOW_DAYS).catch(() => null),
+    // No .catch here: a slow or failed answer must not start the old load-everything path below (that path is only for
+    // databases without the function, where fetchOverviewInputs returns null). Under load it made things much worse.
+    fetchOverviewInputs(businessId, MESSAGE_WINDOW_DAYS),
     fetchFunnelConfig(businessId).catch(() => null),
   ]);
   if (rolled) {
