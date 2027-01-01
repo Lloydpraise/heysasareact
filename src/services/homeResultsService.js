@@ -35,7 +35,8 @@ export async function fetchHomeResults(businessId, { days = DEFAULT_DAYS } = {})
   if (!supabase) throw new Error('Supabase is not configured.');
   // Both asked at once (the funnel used to wait for the counts).
   const [rolled, rolledFunnel] = await Promise.all([
-    fetchOverviewInputs(businessId, days).catch(() => null),
+    // No .catch: a timeout must not fall back to downloading every lead and message (see overviewService).
+    fetchOverviewInputs(businessId, days),
     fetchFunnelConfig(businessId).catch(() => null),
   ]);
   if (rolled) {
